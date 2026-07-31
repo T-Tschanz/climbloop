@@ -820,13 +820,13 @@ export const demoDashboardInput: DashboardInput = {
   analysisWindow:
     "116 ranked Solo/Duo games; recent feed shows 12 and timeline coaching audits the latest 8",
   player: {
-    riotId: "TempoShift#NA1",
+    riotId: "Vael014#NA1",
     region: "NA",
     rank: "Emerald II",
     leaguePoints: 64,
     rankedWins: 112,
     rankedLosses: 104,
-    avatarSeed: "TS",
+    avatarSeed: "V0",
   },
   matches: demoMatches,
   championSamples: demoChampionSamples,

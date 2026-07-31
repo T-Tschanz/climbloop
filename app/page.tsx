@@ -630,8 +630,8 @@ export default function Home() {
             <p>Your ID finds your public ranked history. The API key stays on the server and is never sent to this browser.</p>
             <form onSubmit={syncRiotAccount}>
               <div className="field-row">
-                <label><span>Game name</span><input name="gameName" placeholder="Hide on bush" required /></label>
-                <label><span>Tag line</span><input name="tagLine" placeholder="NA1" required /></label>
+                <label><span>Game name</span><input name="gameName" defaultValue="Vael014" placeholder="Hide on bush" required /></label>
+                <label><span>Tag line</span><input name="tagLine" defaultValue="NA1" placeholder="NA1" required /></label>
               </div>
               <div className="field-row">
                 <label><span>Platform</span><select name="platform" defaultValue="na1"><option value="na1">North America</option><option value="euw1">EU West</option><option value="eun1">EU Nordic & East</option><option value="kr">Korea</option><option value="br1">Brazil</option></select></label>
