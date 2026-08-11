@@ -6,7 +6,7 @@ export type ConfidenceTier = "low" | "medium" | "high";
 
 export type ThreatLevel = "low" | "moderate" | "high" | "severe";
 
-export type GoldState = "ahead" | "even" | "behind";
+export type GoldState = "ahead" | "even" | "behind" | "unknown";
 
 export type DeathContext =
   | "early-lane"

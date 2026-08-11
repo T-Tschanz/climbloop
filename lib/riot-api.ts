@@ -47,6 +47,7 @@ type RiotAccountDto = JsonRecord & {
 };
 
 type RiotParticipantDto = JsonRecord & {
+  participantId?: number;
   puuid?: string;
   teamId?: number;
   championId?: number;
@@ -82,6 +83,14 @@ export type RiotMatchDto = JsonRecord & {
 
 export type RiotTimelineDto = JsonRecord;
 
+export type RiotRankedSoloEntry = {
+  tier: string;
+  rank: string;
+  leaguePoints: number;
+  wins: number;
+  losses: number;
+};
+
 export type RiotMatchSummary = {
   matchId: string;
   queueId: number | null;
@@ -107,8 +116,8 @@ export type RiotMatchSummary = {
 export type RiotSyncWarning = {
   code: string;
   message: string;
-  matchId: string;
-  stage: "detail" | "normalize" | "timeline";
+  matchId?: string;
+  stage: "detail" | "normalize" | "profile" | "timeline";
   upstreamStatus?: number;
 };
 
@@ -136,6 +145,7 @@ export type RiotSyncResult = {
     puuid: string;
     gameName: string;
     tagLine: string;
+    rankedSolo: RiotRankedSoloEntry | null;
   };
   matchIds: string[];
   matches: RiotSyncedMatch[];
@@ -152,6 +162,7 @@ export type RiotSyncInput = {
 
 type RiotApiOperation =
   | "account"
+  | "league-entries"
   | "match-detail"
   | "match-list"
   | "match-timeline";
@@ -191,12 +202,12 @@ class RiotApiClient {
   constructor(private readonly apiKey: string) {}
 
   async get<T>(
-    region: RiotRegion,
+    host: RiotRegion | RiotPlatform,
     path: string,
     operation: RiotApiOperation,
     searchParams?: URLSearchParams,
   ): Promise<T> {
-    const url = new URL(`https://${region}.api.riotgames.com${path}`);
+    const url = new URL(`https://${host}.api.riotgames.com${path}`);
     if (searchParams) url.search = searchParams.toString();
 
     const controller = new AbortController();
@@ -287,6 +298,25 @@ export async function syncRankedSoloMatches(
     });
   }
 
+  const warnings: RiotSyncWarning[] = [];
+  let rankedSolo: RiotRankedSoloEntry | null = null;
+  try {
+    const leagueEntries = await client.get<unknown>(
+      input.platform,
+      `/lol/league/v4/entries/by-puuid/${encodeURIComponent(puuid)}`,
+      "league-entries",
+    );
+    rankedSolo = readRankedSoloEntry(leagueEntries);
+  } catch (error) {
+    if (!(error instanceof RiotApiError)) throw error;
+    warnings.push({
+      code: error.code,
+      message: "Rank details were unavailable; match analysis continued.",
+      stage: "profile",
+      upstreamStatus: error.upstreamStatus,
+    });
+  }
+
   const matchQuery = new URLSearchParams({
     start: "0",
     count: String(input.count),
@@ -311,7 +341,6 @@ export async function syncRankedSoloMatches(
 
   const matchIds = matchIdResponse.slice(0, input.count);
   const matches: RiotSyncedMatch[] = [];
-  const warnings: RiotSyncWarning[] = [];
 
   // Keep calls sequential: one detail and one timeline request per match. This
   // avoids bursting through the small per-region limit on personal API keys.
@@ -371,6 +400,7 @@ export async function syncRankedSoloMatches(
       puuid,
       gameName: asNonEmptyString(account.gameName) ?? input.gameName,
       tagLine: asNonEmptyString(account.tagLine) ?? input.tagLine,
+      rankedSolo,
     },
     matchIds,
     matches,
@@ -429,10 +459,39 @@ function summarizeMatch(
 }
 
 function normalizedRole(participant: RiotParticipantDto): string | null {
-  return (
+  const rawRole = (
     asNonEmptyString(participant.teamPosition) ??
     asNonEmptyString(participant.individualPosition)
   )?.toUpperCase() ?? null;
+
+  if (rawRole === "MIDDLE") return "MID";
+  if (rawRole === "UTILITY") return "SUPPORT";
+  return rawRole;
+}
+
+function readRankedSoloEntry(value: unknown): RiotRankedSoloEntry | null {
+  if (!Array.isArray(value)) return null;
+  const entry = value.find(
+    (item) => isRecord(item) && item.queueType === "RANKED_SOLO_5x5",
+  );
+  if (!isRecord(entry)) return null;
+
+  const tier = asNonEmptyString(entry.tier);
+  const rank = asNonEmptyString(entry.rank);
+  const leaguePoints = asFiniteNumber(entry.leaguePoints);
+  const wins = asFiniteNumber(entry.wins);
+  const losses = asFiniteNumber(entry.losses);
+  if (
+    !tier ||
+    !rank ||
+    leaguePoints === null ||
+    wins === null ||
+    losses === null
+  ) {
+    return null;
+  }
+
+  return { tier, rank, leaguePoints, wins, losses };
 }
 
 async function readJsonResponse(response: Response): Promise<unknown | null> {

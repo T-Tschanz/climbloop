@@ -11,6 +11,7 @@ import {
   type RiotPlatform,
   type RiotRegion,
 } from "../../../../lib/riot-api";
+import { buildRiotDashboard } from "../../../../lib/riot-dashboard";
 
 type RequestBody = {
   gameName?: unknown;
@@ -81,9 +82,24 @@ export async function POST(request: Request) {
       region: routingResult.region,
       count: countResult.value,
     });
+    const dashboard = buildRiotDashboard(result);
 
     return Response.json(
-      { ok: true, data: result },
+      {
+        ok: true,
+        data: {
+          provider: result.provider,
+          syncedAt: result.syncedAt,
+          routing: result.routing,
+          request: result.request,
+          account: {
+            gameName: result.account.gameName,
+            tagLine: result.account.tagLine,
+          },
+          warnings: result.warnings,
+          dashboard,
+        },
+      },
       { status: 200, headers: NO_STORE_HEADERS },
     );
   } catch (error) {

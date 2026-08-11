@@ -1,65 +1,68 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { demoDashboardData } from "@/lib/demo-data";
+import type {
+  DashboardViewModel,
+  RiotSyncResponseData,
+} from "@/lib/dashboard-view";
 
 type ModalName = "connect" | "reflect" | null;
 
-type Champion = {
-  name: string;
-  role: "Main" | "Test" | "Bench";
-  games: number;
-  winRate: number;
-  gold15: number;
-  earlyDeaths: number;
-  confidence: "High" | "Medium" | "Learning";
-  color: string;
-};
+const LIVE_CACHE_KEY = "climbloop-live-dashboard-v1";
 
-const champions: Champion[] = [
+const demoChampions: DashboardViewModel["champions"] = [
   {
     name: "Ahri",
-    role: "Main",
+    lane: "Mid",
+    fit: "Main",
     games: 22,
     winRate: 55,
-    gold15: 120,
-    earlyDeaths: 18,
+    gold10: 120,
+    earlyDeath: 18,
     confidence: "High",
+    confidenceTone: "high",
     color: "#ca8cff",
   },
   {
     name: "Orianna",
-    role: "Main",
+    lane: "Mid",
+    fit: "Main",
     games: 14,
     winRate: 57,
-    gold15: 84,
-    earlyDeaths: 21,
+    gold10: 84,
+    earlyDeath: 21,
     confidence: "Medium",
+    confidenceTone: "medium",
     color: "#7bb9ff",
   },
   {
     name: "Galio",
-    role: "Test",
+    lane: "Mid",
+    fit: "Test",
     games: 7,
     winRate: 57,
-    gold15: -42,
-    earlyDeaths: 14,
+    gold10: -42,
+    earlyDeath: 14,
     confidence: "Learning",
+    confidenceTone: "low",
     color: "#f2c86f",
   },
   {
     name: "Yasuo",
-    role: "Bench",
+    lane: "Mid",
+    fit: "Bench",
     games: 18,
     winRate: 39,
-    gold15: -410,
-    earlyDeaths: 44,
+    gold10: -410,
+    earlyDeath: 44,
     confidence: "High",
+    confidenceTone: "high",
     color: "#62d5c7",
   },
 ];
 
-const focusOptions = [
+const demoFocusOptions: DashboardViewModel["focusOptions"] = [
   {
     title: "Survive the first 10",
     target: "No more than 1 early death across the next 5 games",
@@ -83,7 +86,7 @@ const focusOptions = [
   },
 ];
 
-const deathZones = [
+const demoDeathZones: DashboardViewModel["deathZones"] = [
   {
     id: "top-river",
     name: "Top-side river entrance",
@@ -92,6 +95,7 @@ const deathZones = [
     note: "Most common between 3:15 and 6:00 while your ward is still available.",
     action: "Ward pixel brush by 2:55 or lean toward your jungler.",
     confidence: "High confidence",
+    confidenceTone: "high",
   },
   {
     id: "raptors",
@@ -101,6 +105,7 @@ const deathZones = [
     note: "Three deaths happened after your team lost vision of two opponents.",
     action: "Treat the ramp as closed unless two enemies are visible.",
     confidence: "Medium confidence",
+    confidenceTone: "medium",
   },
   {
     id: "bot-river",
@@ -110,20 +115,21 @@ const deathZones = [
     note: "Usually tied to late dragon rotations rather than lane ganks.",
     action: "Enter with your support or use the safer lane path.",
     confidence: "Medium confidence",
+    confidenceTone: "medium",
   },
 ];
 
-const deathPoints = [
-  { x: 47, y: 37, time: "04:18", zone: "top-river", kind: "gank" },
-  { x: 43, y: 34, time: "05:42", zone: "top-river", kind: "gank" },
-  { x: 51, y: 41, time: "03:56", zone: "top-river", kind: "caught" },
-  { x: 58, y: 36, time: "11:22", zone: "raptors", kind: "caught" },
-  { x: 62, y: 32, time: "18:04", zone: "raptors", kind: "caught" },
-  { x: 39, y: 63, time: "14:36", zone: "bot-river", kind: "rotation" },
-  { x: 44, y: 67, time: "22:11", zone: "bot-river", kind: "rotation" },
+const demoDeathPoints: DashboardViewModel["deathPoints"] = [
+  { id: "demo-1", x: 47, y: 37, time: "04:18", zone: "top-river", kind: "gank" },
+  { id: "demo-2", x: 43, y: 34, time: "05:42", zone: "top-river", kind: "gank" },
+  { id: "demo-3", x: 51, y: 41, time: "03:56", zone: "top-river", kind: "caught" },
+  { id: "demo-4", x: 58, y: 36, time: "11:22", zone: "raptors", kind: "caught" },
+  { id: "demo-5", x: 62, y: 32, time: "18:04", zone: "raptors", kind: "caught" },
+  { id: "demo-6", x: 39, y: 63, time: "14:36", zone: "bot-river", kind: "rotation" },
+  { id: "demo-7", x: 44, y: 67, time: "22:11", zone: "bot-river", kind: "rotation" },
 ];
 
-const gankWindows = [
+const demoGankWindows: DashboardViewModel["gankWindows"] = [
   { label: "0–3", deaths: 0, pressure: 16 },
   { label: "3–6", deaths: 5, pressure: 92 },
   { label: "6–9", deaths: 2, pressure: 48 },
@@ -132,33 +138,136 @@ const gankWindows = [
   { label: "15+", deaths: 1, pressure: 22 },
 ];
 
-const matchups = [
+const demoMatchups: DashboardViewModel["matchups"] = [
   { name: "Fizz", games: 8, laneGold: -438, earlyDeath: 50, threat: 86, label: "Review first" },
   { name: "Akali", games: 6, laneGold: -264, earlyDeath: 33, threat: 64, label: "Watch" },
   { name: "Viktor", games: 5, laneGold: -118, earlyDeath: 20, threat: 42, label: "Developing" },
   { name: "Syndra", games: 3, laneGold: 92, earlyDeath: 0, threat: 18, label: "Low evidence" },
 ];
 
-const roles = [
+const demoRoles: DashboardViewModel["roles"] = [
   { name: "Mid", games: 61, winRate: 57, score: 92, note: "Primary", confidence: "High" },
   { name: "Support", games: 17, winRate: 53, score: 68, note: "Secondary", confidence: "Medium" },
   { name: "Top", games: 9, winRate: 44, score: 39, note: "Autofill", confidence: "Learning" },
 ];
 
-const recentMatches = [
-  { champion: "Ahri", result: "Win", score: "7 / 2 / 9", duration: "28:14", lane: "+214g @15", focus: true },
-  { champion: "Orianna", result: "Loss", score: "3 / 5 / 7", duration: "31:02", lane: "-86g @15", focus: false },
-  { champion: "Ahri", result: "Win", score: "5 / 1 / 11", duration: "24:48", lane: "+328g @15", focus: true },
+const demoRecentMatches: DashboardViewModel["recentMatches"] = [
+  { id: "demo-match-1", champion: "Ahri", result: "Win", score: "7 / 2 / 9", duration: "28:14", lane: "+214g @10", evidenceLabel: "Lane stable", evidenceTone: "hit" },
+  { id: "demo-match-2", champion: "Orianna", result: "Loss", score: "3 / 5 / 7", duration: "31:02", lane: "-86g @10", evidenceLabel: "Early death", evidenceTone: "miss" },
+  { id: "demo-match-3", champion: "Ahri", result: "Win", score: "5 / 1 / 11", duration: "24:48", lane: "+328g @10", evidenceLabel: "Lane stable", evidenceTone: "hit" },
 ];
+
+const demoPrimaryRole = demoDashboardData.analysis.climbPlan.primaryRole;
+const demoPrimaryThreat = demoDashboardData.analysis.climbPlan.matchupWatchlist[0];
+const demoDashboardView: DashboardViewModel = {
+  schemaVersion: 1,
+  source: "demo",
+  generatedAt: demoDashboardData.generatedAt,
+  analysisWindow: demoDashboardData.analysisWindow,
+  matchCount: demoDashboardData.matches.length,
+  warningCount: 0,
+  evidence: {
+    analyzedMatches: demoDashboardData.matches.length,
+    timelinesAvailable: 8,
+    laneCheckpoints: demoDashboardData.matches.length,
+    recordedDeaths: demoDashboardData.deathEvents.length,
+    positionedDeaths: demoDeathPoints.length,
+    likelyGankDeaths: 8,
+  },
+  player: {
+    riotId: demoDashboardData.player.riotId,
+    displayName: demoDashboardData.player.riotId.split("#")[0],
+    region: demoDashboardData.player.region,
+    rank: {
+      label: demoDashboardData.player.rank,
+      emblem: "E2",
+      leaguePoints: demoDashboardData.player.leaguePoints,
+      wins: demoDashboardData.player.rankedWins,
+      losses: demoDashboardData.player.rankedLosses,
+    },
+  },
+  primaryRole: {
+    name: "Mid",
+    shortCode: "M",
+    games: demoPrimaryRole.games,
+    winRate: Math.round(demoPrimaryRole.posteriorWinRate * 100),
+    confidence: "High",
+    confidenceTone: "high",
+  },
+  champions: demoChampions,
+  focusOptions: demoFocusOptions,
+  primaryThreat: {
+    name: demoPrimaryThreat?.opponentChampion ?? "Fizz",
+    games: demoPrimaryThreat?.games ?? 8,
+    laneGold: -438,
+    earlyDeath: 50,
+    threat: demoPrimaryThreat?.threatScore ?? 86,
+    dangerPeak: "3:15",
+    context: demoPrimaryThreat?.evidence ?? "Demo matchup evidence",
+  },
+  patternCallout: {
+    title: "You are most vulnerable on the first river turn.",
+    description: "Five of eight likely gank deaths occurred from 3:15–5:30, usually while positioned top-side of mid.",
+    metric: "63%",
+    metricLabel: "of likely gank deaths",
+  },
+  deathZones: demoDeathZones,
+  deathPoints: demoDeathPoints,
+  gankWindows: demoGankWindows,
+  timingInsight: {
+    clock: "3:15",
+    title: "Your highest-risk window opens before first recall.",
+    detail: "In four of five cases, the enemy jungler appeared from fog shortly before the death event.",
+  },
+  roles: demoRoles,
+  roleRecommendation: {
+    title: "Mid primary · Support secondary",
+    detail: "Enough depth to learn consistently without overfitting to one champion.",
+  },
+  matchups: demoMatchups,
+  recentMatches: demoRecentMatches,
+};
 
 function initials(name: string) {
   return name.slice(0, 2).toUpperCase();
 }
 
+function EmptyEvidence({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="empty-evidence">
+      <strong>Not enough evidence yet</strong>
+      <p>{children}</p>
+    </div>
+  );
+}
+
+function isLiveDashboard(value: unknown): value is DashboardViewModel {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const dashboard = value as Partial<DashboardViewModel>;
+  const player = dashboard.player as Partial<DashboardViewModel["player"]> | undefined;
+  return (
+    dashboard.schemaVersion === 1 &&
+    dashboard.source === "riot" &&
+    typeof dashboard.analysisWindow === "string" &&
+    typeof dashboard.matchCount === "number" &&
+    typeof player?.displayName === "string" &&
+    Array.isArray(dashboard.champions) &&
+    Array.isArray(dashboard.focusOptions) &&
+    Array.isArray(dashboard.deathZones) &&
+    Array.isArray(dashboard.deathPoints) &&
+    Array.isArray(dashboard.gankWindows) &&
+    Array.isArray(dashboard.roles) &&
+    Array.isArray(dashboard.matchups) &&
+    Array.isArray(dashboard.recentMatches)
+  );
+}
+
 export default function Home() {
   const [activeNav, setActiveNav] = useState("plan");
   const [selectedChampion, setSelectedChampion] = useState("Ahri");
-  const [selectedZoneId, setSelectedZoneId] = useState(deathZones[0].id);
+  const [selectedZoneId, setSelectedZoneId] = useState(demoDeathZones[0].id);
   const [focusIndex, setFocusIndex] = useState(0);
   const [planProgress, setPlanProgress] = useState(2);
   const [modal, setModal] = useState<ModalName>(null);
@@ -167,21 +276,41 @@ export default function Home() {
   const [syncError, setSyncError] = useState("");
   const [reflectionType, setReflectionType] = useState("Lane knowledge");
   const [reflectionNote, setReflectionNote] = useState("");
+  const [liveDashboard, setLiveDashboard] =
+    useState<DashboardViewModel | null>(null);
+  const [isCachedDashboard, setIsCachedDashboard] = useState(false);
+  const modalReturnFocus = useRef<HTMLElement | null>(null);
+
+  const dashboard = liveDashboard ?? demoDashboardView;
+  const {
+    champions,
+    focusOptions,
+    deathZones,
+    deathPoints,
+    gankWindows,
+    matchups,
+    roles,
+    recentMatches,
+  } = dashboard;
 
   const selectedZone = useMemo(
     () => deathZones.find((zone) => zone.id === selectedZoneId) ?? deathZones[0],
-    [selectedZoneId],
+    [deathZones, selectedZoneId],
   );
-  const focus = focusOptions[focusIndex];
-  const demoPlayer = demoDashboardData.player;
-  const climbPlan = demoDashboardData.analysis.climbPlan;
-  const primaryRole = climbPlan.primaryRole;
-  const primaryThreat = climbPlan.matchupWatchlist[0];
-  const playerName = demoPlayer.riotId.split("#")[0];
-  const primaryRoleName =
-    primaryRole.role === "BOTTOM"
-      ? "Bot lane"
-      : `${primaryRole.role.charAt(0)}${primaryRole.role.slice(1).toLowerCase()}${primaryRole.role === "MID" || primaryRole.role === "TOP" ? " lane" : ""}`;
+  const activeZoneId = selectedZone?.id ?? "";
+  const activeChampion =
+    champions.find((champion) => champion.name === selectedChampion)?.name ??
+    champions[0]?.name ??
+    "";
+  const focus = focusOptions.length
+    ? focusOptions[focusIndex % focusOptions.length]
+    : null;
+  const primaryRole = dashboard.primaryRole;
+  const primaryThreat = dashboard.primaryThreat;
+  const playerName = dashboard.player.displayName;
+  const primaryRoleName = primaryRole
+    ? `${primaryRole.name}${primaryRole.name === "Mid" || primaryRole.name === "Top" ? " lane" : ""}`
+    : "Not enough role evidence";
 
   useEffect(() => {
     const savedProgress = window.localStorage.getItem("climbloop-plan-progress");
@@ -191,6 +320,69 @@ export default function Home() {
     });
     return () => window.cancelAnimationFrame(frame);
   }, []);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      try {
+        const raw = window.localStorage.getItem(LIVE_CACHE_KEY);
+        if (!raw) return;
+        const cached = JSON.parse(raw) as {
+          schemaVersion?: number;
+          dashboard?: DashboardViewModel;
+        };
+        if (cached.schemaVersion === 1 && isLiveDashboard(cached.dashboard)) {
+          setLiveDashboard(cached.dashboard);
+          setIsCachedDashboard(true);
+        }
+      } catch {
+        try {
+          window.localStorage.removeItem(LIVE_CACHE_KEY);
+        } catch {
+          // Storage can be entirely unavailable in hardened browser modes.
+        }
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    if (!modal) return;
+    modalReturnFocus.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const card = document.querySelector<HTMLElement>(".modal-card");
+    const selector =
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
+    const focusFirst = window.requestAnimationFrame(() => {
+      card?.querySelector<HTMLElement>(selector)?.focus();
+    });
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setModal(null);
+        return;
+      }
+      if (event.key !== "Tab" || !card) return;
+      const controls = Array.from(card.querySelectorAll<HTMLElement>(selector));
+      if (controls.length === 0) return;
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(focusFirst);
+      document.removeEventListener("keydown", handleKeyDown);
+      modalReturnFocus.current?.focus();
+    };
+  }, [modal]);
 
   useEffect(() => {
     if (!toast) return;
@@ -206,6 +398,7 @@ export default function Home() {
   }
 
   function rotateFocus() {
+    if (focusOptions.length === 0) return;
     setFocusIndex((current) => (current + 1) % focusOptions.length);
     setToast("Focus swapped. Your evidence is still visible below.");
   }
@@ -228,7 +421,11 @@ export default function Home() {
           count: 20,
         }),
       });
-      const result = await response.json();
+      const result = (await response.json()) as {
+        ok?: boolean;
+        data?: RiotSyncResponseData;
+        error?: { message?: string } | string;
+      };
       if (!response.ok) {
         const message =
           typeof result.error === "string"
@@ -236,8 +433,31 @@ export default function Home() {
             : result.error?.message;
         throw new Error(message ?? "Riot sync is not configured yet.");
       }
+      const nextDashboard = result.data?.dashboard;
+      if (!isLiveDashboard(nextDashboard)) {
+        throw new Error("Riot sync completed, but analytics were unavailable.");
+      }
+      setLiveDashboard(nextDashboard);
+      setIsCachedDashboard(false);
+      setFocusIndex(0);
+      try {
+        window.localStorage.setItem(
+          LIVE_CACHE_KEY,
+          JSON.stringify({
+            schemaVersion: 1,
+            savedAt: new Date().toISOString(),
+            dashboard: nextDashboard,
+          }),
+        );
+      } catch {
+        // The live dashboard remains usable when device storage is unavailable.
+      }
       setModal(null);
-      setToast(`Synced ${result.data?.request?.returnedMatches ?? 0} ranked matches.`);
+      setToast(
+        nextDashboard.warningCount
+          ? `Analyzed ${nextDashboard.matchCount} matches with ${nextDashboard.warningCount} partial-data warning${nextDashboard.warningCount === 1 ? "" : "s"}.`
+          : `Analyzed ${nextDashboard.matchCount} ranked matches.`,
+      );
       setSyncState("idle");
     } catch (error) {
       setSyncState("error");
@@ -292,13 +512,26 @@ export default function Home() {
 
         <div className="sidebar-bottom">
           <div className="data-status">
-            <span className="status-dot" />
+            <span className={`status-dot ${syncState === "syncing" ? "syncing" : ""}`} />
             <div>
-              <strong>Demo dataset</strong>
-              <span>{demoDashboardData.analysisWindow.split(";")[0]}</span>
+              <strong>
+                {dashboard.source === "riot"
+                  ? isCachedDashboard
+                    ? "Cached Riot history"
+                    : "Live Riot history"
+                  : "Demo dataset"}
+              </strong>
+              <span>
+                {dashboard.analysisWindow.split(";")[0]}
+                {dashboard.source === "riot" && dashboard.syncedAt
+                  ? ` · synced ${new Date(dashboard.syncedAt).toLocaleDateString()}`
+                  : ""}
+              </span>
             </div>
           </div>
-          <button className="sidebar-connect" onClick={() => setModal("connect")}>Connect Riot ID</button>
+          <button className="sidebar-connect" onClick={() => setModal("connect")}>
+            {dashboard.source === "riot" ? "Refresh Riot history" : "Connect Riot ID"}
+          </button>
         </div>
       </aside>
 
@@ -309,10 +542,18 @@ export default function Home() {
             <h1>Good afternoon, {playerName}.</h1>
           </div>
           <div className="player-summary">
-            <div className="rank-emblem" aria-hidden="true">G2</div>
+            <div className="rank-emblem" aria-hidden="true">{dashboard.player.rank?.emblem ?? "RS"}</div>
             <div>
-              <strong>{demoPlayer.rank} · {demoPlayer.leaguePoints} LP</strong>
-              <span>{demoPlayer.rankedWins}W · {demoPlayer.rankedLosses}L</span>
+              <strong>
+                {dashboard.player.rank
+                  ? `${dashboard.player.rank.label} · ${dashboard.player.rank.leaguePoints} LP`
+                  : "Ranked Solo history"}
+              </strong>
+              <span>
+                {dashboard.player.rank
+                  ? `${dashboard.player.rank.wins}W · ${dashboard.player.rank.losses}L`
+                  : `${dashboard.matchCount} matches analyzed`}
+              </span>
             </div>
             <button className="icon-button" onClick={() => setModal("connect")} aria-label="Connect or change Riot ID">•••</button>
           </div>
@@ -335,39 +576,47 @@ export default function Home() {
             <article className="panel plan-card">
               <div className="plan-card-top">
                 <span className="card-label">ROLE + POOL</span>
-                <span className="confidence high">High confidence</span>
+                {primaryRole && (
+                  <span className={`confidence ${primaryRole.confidenceTone}`}>
+                    {primaryRole.confidence} confidence
+                  </span>
+                )}
               </div>
               <div className="role-line">
-                <span className="role-icon" aria-hidden="true">M</span>
+                <span className="role-icon" aria-hidden="true">{primaryRole?.shortCode ?? "?"}</span>
                 <div>
                   <span>Suggested primary</span>
                   <strong>{primaryRoleName}</strong>
                 </div>
                 <div className="role-proof">
-                  <strong>{Math.round(primaryRole.posteriorWinRate * 100)}%</strong>
-                  <span>{primaryRole.games} games</span>
+                  <strong>{primaryRole ? `${primaryRole.winRate}%` : "—"}</strong>
+                  <span>{primaryRole ? `${primaryRole.games} games` : "sync more games"}</span>
                 </div>
               </div>
 
               <p className="muted-copy">Choose one of these options before queueing. The plan narrows the practice space without dictating your pick.</p>
               <div className="champion-choices" aria-label="Suggested champion options">
-                {champions.slice(0, 3).map((champion) => (
-                  <button
-                    key={champion.name}
-                    className={`champion-choice ${selectedChampion === champion.name ? "selected" : ""}`}
-                    onClick={() => setSelectedChampion(champion.name)}
-                    aria-pressed={selectedChampion === champion.name}
-                  >
-                    <span className="champion-avatar" style={{ "--champion-color": champion.color } as React.CSSProperties}>
-                      {initials(champion.name)}
-                    </span>
-                    <span>
-                      <strong>{champion.name}</strong>
-                      <small>{champion.role === "Main" ? "Comfort" : "Coverage"}</small>
-                    </span>
-                    <span className="choice-check" aria-hidden="true">✓</span>
-                  </button>
-                ))}
+                {champions.length ? (
+                  champions.slice(0, 3).map((champion) => (
+                    <button
+                      key={`${champion.lane}-${champion.name}`}
+                      className={`champion-choice ${activeChampion === champion.name ? "selected" : ""}`}
+                      onClick={() => setSelectedChampion(champion.name)}
+                      aria-pressed={activeChampion === champion.name}
+                    >
+                      <span className="champion-avatar" style={{ "--champion-color": champion.color } as React.CSSProperties}>
+                        {initials(champion.name)}
+                      </span>
+                      <span>
+                        <strong>{champion.name}</strong>
+                        <small>{champion.fit === "Main" ? "Comfort" : "Coverage"}</small>
+                      </span>
+                      <span className="choice-check" aria-hidden="true">✓</span>
+                    </button>
+                  ))
+                ) : (
+                  <EmptyEvidence>Play more ranked games to identify a stable champion pool.</EmptyEvidence>
+                )}
               </div>
             </article>
 
@@ -376,35 +625,47 @@ export default function Home() {
                 <span className="card-label">ONE FOCUS</span>
                 <button className="text-button" onClick={rotateFocus}>Swap focus</button>
               </div>
-              <div className="focus-number">0{focusIndex + 1}</div>
-              <h3>{focus.title}</h3>
-              <p className="focus-target">{focus.target}</p>
-              <div className="focus-evidence">
-                <strong>{focus.metric}</strong>
-                <span>{focus.metricLabel}</span>
-              </div>
-              <p className="evidence-reason">Why this: {focus.reason}</p>
+              {focus ? (
+                <>
+                  <div className="focus-number">0{(focusIndex % focusOptions.length) + 1}</div>
+                  <h3>{focus.title}</h3>
+                  <p className="focus-target">{focus.target}</p>
+                  <div className="focus-evidence">
+                    <strong>{focus.metric}</strong>
+                    <span>{focus.metricLabel}</span>
+                  </div>
+                  <p className="evidence-reason">Why this: {focus.reason}</p>
+                </>
+              ) : (
+                <EmptyEvidence>Sync more games to generate a measurable focus.</EmptyEvidence>
+              )}
             </article>
 
             <article className="panel threat-card">
               <div className="plan-card-top">
                 <span className="card-label">MATCHUP TO REVIEW</span>
-                <span className="confidence medium">{primaryThreat?.games ?? 8} games</span>
+                {primaryThreat && <span className="confidence medium">{primaryThreat.games} games</span>}
               </div>
-              <div className="threat-matchup">
-                <span className="champion-avatar danger">FI</span>
-                <div>
-                  <strong>{primaryThreat?.opponentChampion ?? "Fizz"}</strong>
-                  <span>vs. your mid pool</span>
-                </div>
-                <span className="threat-score">{primaryThreat?.threatScore ?? 86}</span>
-              </div>
-              <div className="mini-metrics">
-                <div><strong>-438</strong><span>gold @15</span></div>
-                <div><strong>50%</strong><span>early death</span></div>
-                <div><strong>6:12</strong><span>danger peak</span></div>
-              </div>
-              <p className="muted-copy">The evidence supports a review—not an automatic ban.</p>
+              {primaryThreat ? (
+                <>
+                  <div className="threat-matchup">
+                    <span className="champion-avatar danger">{initials(primaryThreat.name)}</span>
+                    <div>
+                      <strong>{primaryThreat.name}</strong>
+                      <span>personal matchup history</span>
+                    </div>
+                    <span className="threat-score">{primaryThreat.threat}</span>
+                  </div>
+                  <div className="mini-metrics">
+                    <div><strong>{primaryThreat.laneGold > 0 ? "+" : ""}{primaryThreat.laneGold}</strong><span>gold @10</span></div>
+                    <div><strong>{primaryThreat.earlyDeath}%</strong><span>early death</span></div>
+                    <div><strong>{primaryThreat.dangerPeak ?? "—"}</strong><span>danger peak</span></div>
+                  </div>
+                  <p className="muted-copy">{primaryThreat.context}</p>
+                </>
+              ) : (
+                <EmptyEvidence>No matchup has enough personal history to prioritize yet.</EmptyEvidence>
+              )}
             </article>
           </div>
 
@@ -413,7 +674,7 @@ export default function Home() {
               {planProgress >= 5 ? "Review this cycle" : "Add completed game"}
             </button>
             <button className="secondary-button" onClick={() => setModal("reflect")}>Log a reflection</button>
-            <span>Updated from demo matches · Ranked Solo only</span>
+            <span>Updated from {dashboard.source === "riot" ? "Riot sync" : "demo matches"} · Ranked Solo only</span>
           </div>
         </section>
 
@@ -427,13 +688,19 @@ export default function Home() {
           </div>
 
           <article className="pattern-callout">
-            <div className="callout-index">01</div>
-            <div>
-              <span className="card-label">STRONGEST REPEATABLE PATTERN</span>
-              <h3>You are most vulnerable on the first river turn.</h3>
-              <p>Five of eight likely gank deaths occurred from <strong>3:15–5:30</strong>, usually while your trinket was available and you were positioned top-side of mid.</p>
-            </div>
-            <div className="callout-stat"><strong>63%</strong><span>of likely gank deaths</span></div>
+            {dashboard.patternCallout ? (
+              <>
+                <div className="callout-index">01</div>
+                <div>
+                  <span className="card-label">STRONGEST REPEATABLE PATTERN</span>
+                  <h3>{dashboard.patternCallout.title}</h3>
+                  <p>{dashboard.patternCallout.description}</p>
+                </div>
+                <div className="callout-stat"><strong>{dashboard.patternCallout.metric}</strong><span>{dashboard.patternCallout.metricLabel}</span></div>
+              </>
+            ) : (
+              <EmptyEvidence>Timeline deaths have not formed a repeatable pattern yet.</EmptyEvidence>
+            )}
           </article>
 
           <div className="pattern-grid">
@@ -446,18 +713,18 @@ export default function Home() {
                 <div className="map-legend"><span className="gank-dot" />Likely gank <span className="caught-dot" />Caught</div>
               </div>
 
-              <div className="rift-map" aria-label="Stylized map showing seven recurring death locations">
+              <div className="rift-map" aria-label={`Stylized map showing ${deathPoints.length} death locations`}>
                 <div className="map-grid-lines" />
                 <div className="river-band" />
                 <div className="lane lane-top" />
                 <div className="lane lane-mid" />
                 <div className="lane lane-bot" />
-                <span className="base base-blue" aria-hidden="true">B</span>
-                <span className="base base-red" aria-hidden="true">R</span>
+                <span className="base base-blue" aria-hidden="true">Y</span>
+                <span className="base base-red" aria-hidden="true">E</span>
                 {deathPoints.map((point, index) => (
                   <button
-                    key={`${point.time}-${index}`}
-                    className={`death-point ${point.kind} ${selectedZoneId === point.zone ? "selected" : ""}`}
+                    key={point.id}
+                    className={`death-point ${point.kind} ${activeZoneId === point.zone ? "selected" : ""}`}
                     style={{ left: `${point.x}%`, top: `${point.y}%` }}
                     onClick={() => setSelectedZoneId(point.zone)}
                     aria-label={`${point.kind} death at ${point.time}; select ${deathZones.find((zone) => zone.id === point.zone)?.name}`}
@@ -467,17 +734,21 @@ export default function Home() {
                 ))}
               </div>
 
-              <div className="zone-detail" aria-live="polite">
-                <div>
-                  <span className="confidence high">{selectedZone.confidence}</span>
-                  <h4>{selectedZone.name}</h4>
-                  <p>{selectedZone.note}</p>
+              {selectedZone ? (
+                <div className="zone-detail" aria-live="polite">
+                  <div>
+                    <span className={`confidence ${selectedZone.confidenceTone}`}>{selectedZone.confidence}</span>
+                    <h4>{selectedZone.name}</h4>
+                    <p>{selectedZone.note}</p>
+                  </div>
+                  <div className="zone-action">
+                    <span>Next-game cue</span>
+                    <strong>{selectedZone.action}</strong>
+                  </div>
                 </div>
-                <div className="zone-action">
-                  <span>Next-game cue</span>
-                  <strong>{selectedZone.action}</strong>
-                </div>
-              </div>
+              ) : (
+                <EmptyEvidence>Riot did not provide enough positioned deaths to map a danger zone.</EmptyEvidence>
+              )}
             </article>
 
             <article className="panel timing-card">
@@ -500,25 +771,33 @@ export default function Home() {
                   </div>
                 ))}
               </div>
-              <div className="timing-insight">
-                <span className="timing-clock">3:15</span>
-                <div>
-                  <strong>Your highest-risk window opens before first recall.</strong>
-                  <p>In 4 of 5 cases, the enemy jungler appeared from fog within 12 seconds of the death event.</p>
+              {dashboard.timingInsight ? (
+                <div className="timing-insight">
+                  <span className="timing-clock">{dashboard.timingInsight.clock}</span>
+                  <div>
+                    <strong>{dashboard.timingInsight.title}</strong>
+                    <p>{dashboard.timingInsight.detail}</p>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <EmptyEvidence>No likely-gank timing cluster is strong enough to call out.</EmptyEvidence>
+              )}
               <p className="model-note">“Likely gank” means a non-lane opponent was nearby or credited in the kill. It is evidence, not a claim about intent.</p>
             </article>
           </div>
 
           <div className="zone-list" aria-label="Ranked danger zones">
-            {deathZones.map((zone, index) => (
-              <button key={zone.id} onClick={() => setSelectedZoneId(zone.id)} className={selectedZoneId === zone.id ? "active" : ""}>
-                <span className="zone-rank">0{index + 1}</span>
-                <span><strong>{zone.name}</strong><small>{zone.count} deaths · {zone.confidence}</small></span>
-                <span className="zone-share">{zone.share}%</span>
-              </button>
-            ))}
+            {deathZones.length ? (
+              deathZones.map((zone, index) => (
+                <button key={zone.id} onClick={() => setSelectedZoneId(zone.id)} className={activeZoneId === zone.id ? "active" : ""}>
+                  <span className="zone-rank">0{index + 1}</span>
+                  <span><strong>{zone.name}</strong><small>{zone.count} deaths · {zone.confidence}</small></span>
+                  <span className="zone-share">{zone.share}%</span>
+                </button>
+              ))
+            ) : (
+              <EmptyEvidence>More positioned deaths are needed before any area is ranked.</EmptyEvidence>
+            )}
           </div>
         </section>
 
@@ -534,21 +813,25 @@ export default function Home() {
           <div className="pool-layout">
             <article className="panel champion-table-card">
               <div className="table-header">
-                <span>Champion</span><span>Evidence</span><span>Win rate</span><span>Gold @15</span><span>Early deaths</span><span>Fit</span>
+                <span>Champion</span><span>Evidence</span><span>Win rate</span><span>Gold @10</span><span>Early deaths</span><span>Fit</span>
               </div>
-              {champions.map((champion) => (
-                <div className="champion-row" key={champion.name}>
-                  <div className="champion-name-cell">
-                    <span className="champion-avatar small" style={{ "--champion-color": champion.color } as React.CSSProperties}>{initials(champion.name)}</span>
-                    <span><strong>{champion.name}</strong><small>Mid · {champion.games} games</small></span>
+              {champions.length ? (
+                champions.map((champion) => (
+                  <div className="champion-row" key={`${champion.lane}-${champion.name}`}>
+                    <div className="champion-name-cell">
+                      <span className="champion-avatar small" style={{ "--champion-color": champion.color } as React.CSSProperties}>{initials(champion.name)}</span>
+                      <span><strong>{champion.name}</strong><small>{champion.lane} · {champion.games} games</small></span>
+                    </div>
+                    <span data-label="Evidence" className={`confidence ${champion.confidenceTone}`}>{champion.confidence}</span>
+                    <strong data-label="Win rate">{champion.winRate}%</strong>
+                    <strong data-label="Gold @10" className={champion.gold10 >= 0 ? "positive" : "negative"}>{champion.gold10 >= 0 ? "+" : ""}{champion.gold10}</strong>
+                    <strong data-label="Early deaths">{champion.earlyDeath}%</strong>
+                    <span data-label="Fit" className={`fit-label ${champion.fit.toLowerCase()}`}>{champion.fit}</span>
                   </div>
-                  <span data-label="Evidence" className={`confidence ${champion.confidence === "High" ? "high" : "medium"}`}>{champion.confidence}</span>
-                  <strong data-label="Win rate">{champion.winRate}%</strong>
-                  <strong data-label="Gold @15" className={champion.gold15 >= 0 ? "positive" : "negative"}>{champion.gold15 >= 0 ? "+" : ""}{champion.gold15}</strong>
-                  <strong data-label="Early deaths">{champion.earlyDeaths}%</strong>
-                  <span data-label="Fit" className={`fit-label ${champion.role.toLowerCase()}`}>{champion.role}</span>
-                </div>
-              ))}
+                ))
+              ) : (
+                <EmptyEvidence>No champion sample is available in this ranked window.</EmptyEvidence>
+              )}
             </article>
 
             <article className="panel role-fit-card">
@@ -556,19 +839,25 @@ export default function Home() {
                 <div><span className="card-label">ROLE FIT</span><h3>Keep the queue narrow</h3></div>
               </div>
               <div className="role-bars">
-                {roles.map((role) => (
-                  <div className="role-bar-row" key={role.name}>
-                    <div><strong>{role.name}</strong><small>{role.note} · {role.games} games</small></div>
-                    <div className="role-track"><span style={{ width: `${role.score}%` }} /></div>
-                    <div><strong>{role.winRate}%</strong><small>{role.confidence}</small></div>
-                  </div>
-                ))}
+                {roles.length ? (
+                  roles.map((role) => (
+                    <div className="role-bar-row" key={role.name}>
+                      <div><strong>{role.name}</strong><small>{role.note} · {role.games} games</small></div>
+                      <div className="role-track"><span style={{ width: `${role.score}%` }} /></div>
+                      <div><strong>{role.winRate}%</strong><small>{role.confidence}</small></div>
+                    </div>
+                  ))
+                ) : (
+                  <EmptyEvidence>No role-assigned ranked games were found.</EmptyEvidence>
+                )}
               </div>
-              <div className="role-recommendation">
-                <span>Pool recommendation</span>
-                <strong>Mid primary · Support secondary</strong>
-                <p>Enough depth to learn consistently without overfitting to one champion.</p>
-              </div>
+              {dashboard.roleRecommendation && (
+                <div className="role-recommendation">
+                  <span>Pool recommendation</span>
+                  <strong>{dashboard.roleRecommendation.title}</strong>
+                  <p>{dashboard.roleRecommendation.detail}</p>
+                </div>
+              )}
             </article>
           </div>
 
@@ -578,16 +867,20 @@ export default function Home() {
               <span className="muted-inline">Frequency × severity × confidence</span>
             </div>
             <div className="matchup-list">
-              {matchups.map((matchup) => (
-                <div className="matchup-row" key={matchup.name}>
-                  <span className="champion-avatar tiny">{initials(matchup.name)}</span>
-                  <div className="matchup-name"><strong>{matchup.name}</strong><small>{matchup.games} games</small></div>
-                  <div className="threat-track"><span style={{ width: `${matchup.threat}%` }} /></div>
-                  <div><strong className={matchup.laneGold < 0 ? "negative" : "positive"}>{matchup.laneGold > 0 ? "+" : ""}{matchup.laneGold}g</strong><small>at 15</small></div>
-                  <div><strong>{matchup.earlyDeath}%</strong><small>early death</small></div>
-                  <span className="matchup-label">{matchup.label}</span>
-                </div>
-              ))}
+              {matchups.length ? (
+                matchups.map((matchup, index) => (
+                  <div className="matchup-row" key={`${matchup.name}-${index}`}>
+                    <span className="champion-avatar tiny">{initials(matchup.name)}</span>
+                    <div className="matchup-name"><strong>{matchup.name}</strong><small>{matchup.games} games</small></div>
+                    <div className="threat-track"><span style={{ width: `${matchup.threat}%` }} /></div>
+                    <div><strong className={matchup.laneGold < 0 ? "negative" : "positive"}>{matchup.laneGold > 0 ? "+" : ""}{matchup.laneGold}g</strong><small>at 10</small></div>
+                    <div><strong>{matchup.earlyDeath}%</strong><small>early death</small></div>
+                    <span className="matchup-label">{matchup.label}</span>
+                  </div>
+                ))
+              ) : (
+                <EmptyEvidence>Matchup claims need repeated games against the same opponent.</EmptyEvidence>
+              )}
             </div>
           </article>
         </section>
@@ -601,17 +894,21 @@ export default function Home() {
             <button className="secondary-button" onClick={() => setModal("reflect")}>Add reflection</button>
           </div>
           <div className="recent-list">
-            {recentMatches.map((match, index) => (
-              <article className={`recent-match ${match.result.toLowerCase()}`} key={`${match.champion}-${index}`}>
-                <span className="result-edge" />
-                <span className="champion-avatar small">{initials(match.champion)}</span>
-                <div><strong>{match.champion}</strong><small>{match.result} · {match.duration}</small></div>
-                <div><strong>{match.score}</strong><small>K / D / A</small></div>
-                <div><strong>{match.lane}</strong><small>lane checkpoint</small></div>
-                <span className={`focus-result ${match.focus ? "hit" : "miss"}`}>{match.focus ? "Focus hit" : "Focus missed"}</span>
-                <button onClick={() => setModal("reflect")}>Review</button>
-              </article>
-            ))}
+            {recentMatches.length ? (
+              recentMatches.map((match) => (
+                <article className={`recent-match ${match.result.toLowerCase()}`} key={match.id}>
+                  <span className="result-edge" />
+                  <span className="champion-avatar small">{initials(match.champion)}</span>
+                  <div><strong>{match.champion}</strong><small>{match.result} · {match.duration}</small></div>
+                  <div><strong>{match.score}</strong><small>K / D / A</small></div>
+                  <div><strong>{match.lane}</strong><small>lane checkpoint</small></div>
+                  <span className={`focus-result ${match.evidenceTone}`}>{match.evidenceLabel}</span>
+                  <button onClick={() => setModal("reflect")}>Review</button>
+                </article>
+              ))
+            ) : (
+              <EmptyEvidence>No usable recent Ranked Solo games were found.</EmptyEvidence>
+            )}
           </div>
         </section>
 
@@ -628,19 +925,21 @@ export default function Home() {
             <span className="eyebrow">BRING YOUR OWN HISTORY</span>
             <h2 id="connect-title">Connect a Riot ID</h2>
             <p>Your ID finds your public ranked history. The API key stays on the server and is never sent to this browser.</p>
-            <form onSubmit={syncRiotAccount}>
+            <form onSubmit={syncRiotAccount} aria-busy={syncState === "syncing"}>
               <div className="field-row">
                 <label><span>Game name</span><input name="gameName" defaultValue="Vael014" placeholder="Hide on bush" required /></label>
                 <label><span>Tag line</span><input name="tagLine" defaultValue="NA1" placeholder="NA1" required /></label>
               </div>
               <div className="field-row">
                 <label><span>Platform</span><select name="platform" defaultValue="na1"><option value="na1">North America</option><option value="euw1">EU West</option><option value="eun1">EU Nordic & East</option><option value="kr">Korea</option><option value="br1">Brazil</option></select></label>
-                <label><span>Routing region</span><select name="region" defaultValue="americas"><option value="americas">Americas</option><option value="europe">Europe</option><option value="asia">Asia</option><option value="sea">SEA</option></select></label>
+                <label><span>Routing region</span><input value="Chosen from platform" disabled /></label>
               </div>
               {syncError && <p className="form-error" role="alert">{syncError}</p>}
               <button className="primary-button full" disabled={syncState === "syncing"}>{syncState === "syncing" ? "Syncing matches…" : "Sync ranked history"}</button>
             </form>
-            <button className="demo-link" onClick={() => setModal(null)}>Keep exploring with demo data</button>
+            <button className="demo-link" onClick={() => setModal(null)}>
+              {dashboard.source === "riot" ? "Keep current live analysis" : "Keep exploring with demo data"}
+            </button>
           </section>
         </div>
       )}
