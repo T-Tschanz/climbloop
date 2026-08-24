@@ -36,6 +36,10 @@ test("server-renders the ClimbLoop ranked coaching dashboard", async () => {
   assert.match(html, /Death patterns/);
   assert.match(html, /Connect Riot ID/);
   assert.doesNotMatch(html, /RGAPI-|RIOT_API_KEY/);
+  assert.match(html, /rel="manifest"[^>]+href="[^"]*\/manifest\.webmanifest"/);
+  assert.match(html, /rel="icon"[^>]+href="[^"]*\/favicon\.ico/);
+  assert.match(html, /rel="apple-touch-icon"[^>]+href="[^"]*\/apple-icon\.png/);
+  assert.match(html, /name="theme-color" content="#080c0e"/);
 });
 
 test("keeps the Riot key server-only and returns a compact analytics contract", async () => {

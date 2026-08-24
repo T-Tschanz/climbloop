@@ -1,10 +1,15 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
 
 const title = "ClimbLoop — Your personal ranked coach";
 const description =
   "Turn your League of Legends ranked history into a focused five-game plan, champion pool, matchup radar, and death-pattern review.";
+
+export const viewport: Viewport = {
+  colorScheme: "dark",
+  themeColor: "#080c0e",
+};
 
 export async function generateMetadata(): Promise<Metadata> {
   const requestHeaders = await headers();

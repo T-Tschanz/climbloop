@@ -1,0 +1,34 @@
+{
+  "id": "/",
+  "name": "ClimbLoop — Your personal ranked coach",
+  "short_name": "ClimbLoop",
+  "description": "Turn your ranked history into a focused five-game improvement loop.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#080c0e",
+  "theme_color": "#080c0e",
+  "icons": [
+    {
+      "src": "/icons/climbloop-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/climbloop-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/climbloop-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "categories": ["games", "productivity", "sports"],
+  "orientation": "any",
+  "lang": "en-US"
+}
