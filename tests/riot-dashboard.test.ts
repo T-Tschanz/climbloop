@@ -4,9 +4,16 @@ import {
   buildRiotDashboard,
   canonicalizePosition,
   classifyZone,
+  normalizeRiotMatches,
+  RIOT_ANALYSIS_MATCH_LIMIT,
   toRole,
 } from "../lib/riot-dashboard";
-import type { RiotMatchDto, RiotSyncResult, RiotTimelineDto } from "../lib/riot-api";
+import {
+  selectNewMatchIds,
+  type RiotMatchDto,
+  type RiotSyncResult,
+  type RiotTimelineDto,
+} from "../lib/riot-api";
 
 const PLAYER_PUUID = "test-player-puuid";
 
@@ -94,6 +101,50 @@ test("turns details and timelines into compact live coaching evidence", () => {
   );
 });
 
+test("selects only missing match IDs within the per-sync fetch budget", () => {
+  assert.deepEqual(
+    selectNewMatchIds(
+      ["NA1_5", "NA1_4", "NA1_3", "NA1_2", "NA1_1"],
+      new Set(["NA1_4", "NA1_2"]),
+      2,
+    ),
+    ["NA1_5", "NA1_3"],
+  );
+});
+
+test("caps retained coaching context at the newest 100 matches", () => {
+  const result = fixtureSyncResult();
+  const template = normalizeRiotMatches(result)[0];
+  const history = Array.from(
+    { length: RIOT_ANALYSIS_MATCH_LIMIT + 5 },
+    (_, index) => {
+      const matchId = `NA1_HISTORY_${index}`;
+      const playedAtMs = template.playedAtMs - index * 60_000;
+      return {
+        ...template,
+        playedAtMs,
+        record: {
+          ...template.record,
+          id: matchId,
+          playedAt: new Date(playedAtMs).toISOString(),
+        },
+        deaths: template.deaths.map((death, deathIndex) => ({
+          ...death,
+          record: {
+            ...death.record,
+            id: `${matchId}:death:${deathIndex}`,
+            matchId,
+          },
+        })),
+      };
+    },
+  );
+
+  const dashboard = buildRiotDashboard(result, history);
+  assert.equal(dashboard.matchCount, RIOT_ANALYSIS_MATCH_LIMIT);
+  assert.equal(dashboard.evidence.analyzedMatches, RIOT_ANALYSIS_MATCH_LIMIT);
+});
+
 function fixtureSyncResult(): RiotSyncResult {
   const firstStart = Date.parse("2026-08-09T20:00:00Z");
   const secondStart = Date.parse("2026-08-10T20:00:00Z");
@@ -106,6 +157,8 @@ function fixtureSyncResult(): RiotSyncResult {
       requestedCount: 2,
       returnedMatchIds: 2,
       returnedMatches: 2,
+      knownMatches: 0,
+      newMatchIds: 2,
     },
     account: {
       puuid: PLAYER_PUUID,

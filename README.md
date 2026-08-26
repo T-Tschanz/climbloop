@@ -10,11 +10,12 @@ A sync uses Riot's server APIs to:
 
 1. Resolve a Riot ID through Account-V1.
 2. Read the optional Ranked Solo entry through League-V4.
-3. Fetch up to 20 Match-V5 IDs for queue `420` (`RANKED_SOLO_5x5`).
-4. Fetch each match detail and timeline sequentially.
-5. Normalize the evidence into a compact `DashboardViewModel` for the browser.
+3. Inspect the latest 100 Match-V5 IDs for queue `420` (`RANKED_SOLO_5x5`).
+4. Fetch details and timelines for at most 20 IDs that are not already retained.
+5. Normalize and persist compact match evidence in D1, pruning beyond the newest 100.
+6. Rebuild a compact `DashboardViewModel` from the retained rolling window.
 
-Raw details and timelines are used only during the server request. ClimbLoop has no server-side player database, and the sync response is sent with `Cache-Control: no-store`. The response omits the Riot API key, PUUID, raw match DTOs, and raw timelines.
+Raw details and timelines are used only during the server request and are never stored. D1 retains normalized match records and derived death evidence for the newest 100 games per player. The sync response is sent with `Cache-Control: no-store` and omits the Riot API key, PUUID, raw match DTOs, and raw timelines.
 
 ## Local setup
 
@@ -50,7 +51,7 @@ RIOT_API_KEY=RGAPI-your-current-key
 - `gameName` and `tagLine` are required without `#`.
 - `platform` is optional and defaults to `na1`.
 - `region` is optional. When omitted, it is derived from `platform`; when both are supplied, they must match.
-- `count` is optional, defaults to 10, and must be an integer from 1 through 20. The current UI requests 20.
+- `count` is optional, defaults to 10, and must be an integer from 1 through 20. It controls the maximum number of missing matches fetched in one request; the current UI requests 20 while the retained analysis window is 100.
 
 A successful response contains provider and routing metadata, requested/returned counts, the public Riot ID, partial-data warnings, and `dashboard`. It deliberately does not return the internal `RiotSyncResult`.
 
@@ -106,7 +107,9 @@ These are event-based heuristics, not replay understanding. Timelines do not rev
 
 ## Browser caching and privacy
 
-After a successful sync, the compact dashboard is stored on that device in `localStorage` under `climbloop-live-dashboard-v1` with schema version 1 and a save timestamp. It has no automatic expiry; a later sync replaces it, and clearing site data removes it. Invalid cached JSON is discarded. The UI marks restored evidence as cached.
+Normalized evidence for the newest 100 matches is the durable source of truth in D1. A first-time backfill normally fills that window over as many as five 20-match syncs so the personal Riot key stays within its request budget. Later syncs fetch only missing games.
+
+After a successful sync, the compact dashboard is also stored on that device in `localStorage` under `climbloop-live-dashboard-v1` with schema version 1 and a save timestamp. It has no automatic expiry; a later sync replaces it, and clearing site data removes only that device cache. Invalid cached JSON is discarded. The UI marks restored evidence as cached.
 
 The cache contains derived personal match evidence, so clear site data on a shared computer. It does not contain the Riot API key, PUUID, raw match payloads, or timelines. Five-game plan progress and reflections are also device-local; there is currently no cross-device account storage.
 
@@ -126,7 +129,7 @@ npm test
 
 ## Deployment
 
-The project is a vinext app hosted privately with OpenAI Sites. `.openai/hosting.json` binds the repository to the existing Sites project; D1 and R2 are not currently used.
+The project is a vinext app hosted privately with OpenAI Sites. `.openai/hosting.json` binds the repository to the existing Sites project and declares the `DB` D1 binding. R2 is not used.
 
 Before deploying:
 
@@ -141,7 +144,7 @@ Never place a development key or a hosting bypass token in Git, deployment archi
 
 Riot development keys deactivate every 24 hours and must be regenerated in the [Riot Developer Portal](https://developer.riotgames.com/docs/portal). An expired key normally surfaces as `RIOT_API_AUTH_ERROR`. Update both `.env.local` and the hosted Sites secret when rotating it; a hosted secret revision must be redeployed before the app uses it.
 
-A 20-match sync normally makes up to 43 upstream calls: Account-V1, League-V4, the match-ID list, then one detail and one timeline request per match. Detail/timeline calls are intentionally sequential to reduce bursts. Riot enforces application, method, and service limits per region. On `429`, stop retrying until the forwarded `Retry-After` interval has elapsed.
+A sync always makes the Account-V1, League-V4, and match-list calls, then at most one detail and one timeline request for each missing match. A full 20-match backfill therefore makes up to 43 upstream calls; an already-current history normally makes only three. Detail/timeline calls are intentionally sequential to reduce bursts. Riot enforces application, method, and service limits per region. On `429`, stop retrying until the forwarded `Retry-After` interval has elapsed.
 
 Development keys are for prototypes, not public production traffic. Register the product for the appropriate personal or production key before broadening access, and re-check Riot's current policies and limits in the developer portal.
 
@@ -149,7 +152,8 @@ Development keys are for prototypes, not public production traffic. Register the
 
 - `app/page.tsx` — dashboard UI, live sync handoff, and device cache
 - `app/api/riot/sync/route.ts` — request validation and compact HTTP contract
-- `lib/riot-api.ts` — server-only Riot client and raw sync
+- `lib/riot-api.ts` — server-only Riot client and incremental raw sync
+- `db/match-history.ts` — prepared D1 queries, deduplication, and 100-match retention
 - `lib/riot-dashboard.ts` — Match-V5/timeline normalization and view-model construction
 - `lib/climb-analytics.ts` — confidence, threat, and death-pattern scoring
 - `lib/dashboard-view.ts` — browser-safe response types

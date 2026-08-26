@@ -144,6 +144,8 @@ export interface RiotSyncResponseData {
     requestedCount: number;
     returnedMatchIds: number;
     returnedMatches: number;
+    knownMatches: number;
+    newMatchIds: number;
   };
   account: {
     gameName: string;

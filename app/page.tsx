@@ -453,11 +453,14 @@ export default function Home() {
         // The live dashboard remains usable when device storage is unavailable.
       }
       setModal(null);
-      setToast(
-        nextDashboard.warningCount
-          ? `Analyzed ${nextDashboard.matchCount} matches with ${nextDashboard.warningCount} partial-data warning${nextDashboard.warningCount === 1 ? "" : "s"}.`
-          : `Analyzed ${nextDashboard.matchCount} ranked matches.`,
-      );
+      const fetchedMatches = result.data?.request.returnedMatches ?? 0;
+      const historyMessage = fetchedMatches
+        ? `Added ${fetchedMatches} new match${fetchedMatches === 1 ? "" : "es"}; analyzing ${nextDashboard.matchCount} retained.`
+        : `History is current; analyzing ${nextDashboard.matchCount} retained matches.`;
+      const warningMessage = nextDashboard.warningCount
+        ? ` ${nextDashboard.warningCount} partial-data warning${nextDashboard.warningCount === 1 ? "" : "s"}.`
+        : "";
+      setToast(`${historyMessage}${warningMessage}`);
       setSyncState("idle");
     } catch (error) {
       setSyncState("error");
@@ -924,7 +927,7 @@ export default function Home() {
             <button className="modal-close" onClick={() => setModal(null)} aria-label="Close">×</button>
             <span className="eyebrow">BRING YOUR OWN HISTORY</span>
             <h2 id="connect-title">Connect a Riot ID</h2>
-            <p>Your ID finds your public ranked history. The API key stays on the server and is never sent to this browser.</p>
+            <p>Your ID finds your public ranked history. Each sync adds up to 20 missing games to a rolling 100-match coaching history. The API key stays on the server.</p>
             <form onSubmit={syncRiotAccount} aria-busy={syncState === "syncing"}>
               <div className="field-row">
                 <label><span>Game name</span><input name="gameName" defaultValue="Vael014" placeholder="Hide on bush" required /></label>

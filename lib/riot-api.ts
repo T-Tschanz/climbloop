@@ -3,6 +3,7 @@ const RIOT_API_TIMEOUT_MS = 10_000;
 export const RANKED_SOLO_QUEUE_ID = 420;
 export const DEFAULT_RIOT_MATCH_COUNT = 10;
 export const MAX_RIOT_MATCH_COUNT = 20;
+export const RIOT_MATCH_HISTORY_COUNT = 100;
 
 export const RIOT_PLATFORM_TO_REGION = {
   br1: "americas",
@@ -140,6 +141,8 @@ export type RiotSyncResult = {
     requestedCount: number;
     returnedMatchIds: number;
     returnedMatches: number;
+    knownMatches: number;
+    newMatchIds: number;
   };
   account: {
     puuid: string;
@@ -158,6 +161,13 @@ export type RiotSyncInput = {
   platform: RiotPlatform;
   region: RiotRegion;
   count: number;
+};
+
+export type RiotSyncOptions = {
+  historyCount?: number;
+  loadKnownMatchIds?: (
+    account: RiotSyncResult["account"],
+  ) => Promise<ReadonlySet<string>>;
 };
 
 type RiotApiOperation =
@@ -277,6 +287,7 @@ export function isRiotRegion(value: string): value is RiotRegion {
 
 export async function syncRankedSoloMatches(
   input: RiotSyncInput,
+  options: RiotSyncOptions = {},
 ): Promise<RiotSyncResult> {
   const apiKey = process.env.RIOT_API_KEY?.trim();
   if (!apiKey) throw new RiotConfigurationError();
@@ -317,9 +328,23 @@ export async function syncRankedSoloMatches(
     });
   }
 
+  const resolvedAccount: RiotSyncResult["account"] = {
+    puuid,
+    gameName: asNonEmptyString(account.gameName) ?? input.gameName,
+    tagLine: asNonEmptyString(account.tagLine) ?? input.tagLine,
+    rankedSolo,
+  };
+  const knownMatchIds = options.loadKnownMatchIds
+    ? await options.loadKnownMatchIds(resolvedAccount)
+    : new Set<string>();
+  const historyCount = Math.min(
+    RIOT_MATCH_HISTORY_COUNT,
+    Math.max(input.count, options.historyCount ?? input.count),
+  );
+
   const matchQuery = new URLSearchParams({
     start: "0",
-    count: String(input.count),
+    count: String(historyCount),
     queue: String(RANKED_SOLO_QUEUE_ID),
     type: "ranked",
   });
@@ -339,7 +364,12 @@ export async function syncRankedSoloMatches(
     });
   }
 
-  const matchIds = matchIdResponse.slice(0, input.count);
+  const listedMatchIds = matchIdResponse.slice(0, historyCount);
+  const matchIds = selectNewMatchIds(
+    listedMatchIds,
+    knownMatchIds,
+    input.count,
+  );
   const matches: RiotSyncedMatch[] = [];
 
   // Keep calls sequential: one detail and one timeline request per match. This
@@ -393,19 +423,27 @@ export async function syncRankedSoloMatches(
     request: {
       queueId: RANKED_SOLO_QUEUE_ID,
       requestedCount: input.count,
-      returnedMatchIds: matchIds.length,
+      returnedMatchIds: listedMatchIds.length,
       returnedMatches: matches.length,
+      knownMatches: listedMatchIds.filter((matchId) => knownMatchIds.has(matchId))
+        .length,
+      newMatchIds: matchIds.length,
     },
-    account: {
-      puuid,
-      gameName: asNonEmptyString(account.gameName) ?? input.gameName,
-      tagLine: asNonEmptyString(account.tagLine) ?? input.tagLine,
-      rankedSolo,
-    },
-    matchIds,
+    account: resolvedAccount,
+    matchIds: listedMatchIds,
     matches,
     warnings,
   };
+}
+
+export function selectNewMatchIds(
+  listedMatchIds: string[],
+  knownMatchIds: ReadonlySet<string>,
+  limit: number,
+) {
+  return listedMatchIds
+    .filter((matchId) => !knownMatchIds.has(matchId))
+    .slice(0, Math.max(0, limit));
 }
 
 function summarizeMatch(

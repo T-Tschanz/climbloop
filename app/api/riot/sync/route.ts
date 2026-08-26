@@ -1,9 +1,16 @@
 import {
+  ensureMatchHistorySchema,
+  listStoredMatchIds,
+  readStoredMatches,
+  saveStoredMatches,
+} from "../../../../db/match-history";
+import {
   DEFAULT_PLATFORM_BY_REGION,
   DEFAULT_RIOT_MATCH_COUNT,
   isRiotPlatform,
   isRiotRegion,
   MAX_RIOT_MATCH_COUNT,
+  RIOT_MATCH_HISTORY_COUNT,
   RiotApiError,
   RiotConfigurationError,
   RIOT_PLATFORM_TO_REGION,
@@ -11,7 +18,10 @@ import {
   type RiotPlatform,
   type RiotRegion,
 } from "../../../../lib/riot-api";
-import { buildRiotDashboard } from "../../../../lib/riot-dashboard";
+import {
+  buildRiotDashboard,
+  normalizeRiotMatches,
+} from "../../../../lib/riot-dashboard";
 
 type RequestBody = {
   gameName?: unknown;
@@ -75,14 +85,30 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await syncRankedSoloMatches({
-      gameName: gameNameResult.value,
-      tagLine: tagLineResult.value,
-      platform: routingResult.platform,
-      region: routingResult.region,
-      count: countResult.value,
+    await ensureMatchHistorySchema();
+    const result = await syncRankedSoloMatches(
+      {
+        gameName: gameNameResult.value,
+        tagLine: tagLineResult.value,
+        platform: routingResult.platform,
+        region: routingResult.region,
+        count: countResult.value,
+      },
+      {
+        historyCount: RIOT_MATCH_HISTORY_COUNT,
+        loadKnownMatchIds: (account) => listStoredMatchIds(account.puuid),
+      },
+    );
+    const normalizedMatches = normalizeRiotMatches(result);
+    await saveStoredMatches({
+      puuid: result.account.puuid,
+      platform: result.routing.platform,
+      region: result.routing.region,
+      syncedAt: result.syncedAt,
+      matches: normalizedMatches,
     });
-    const dashboard = buildRiotDashboard(result);
+    const history = await readStoredMatches(result.account.puuid);
+    const dashboard = buildRiotDashboard(result, history);
 
     return Response.json(
       {

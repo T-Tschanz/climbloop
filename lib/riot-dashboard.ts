@@ -41,7 +41,7 @@ type TimelineFrame = {
 
 type MapPosition = { x: number; y: number };
 
-type EnrichedDeath = {
+export type StoredDeathEvidence = {
   record: DeathEvent;
   kind: DeathKind;
   likelyGank: boolean;
@@ -51,7 +51,7 @@ type EnrichedDeath = {
   position: MapPosition | null;
 };
 
-type NormalizedMatch = {
+export type StoredRiotMatch = {
   record: MatchRecord;
   playedAtMs: number;
   role: Role;
@@ -60,7 +60,7 @@ type NormalizedMatch = {
   goldDiffAt10: number | null;
   xpDiffAt10: number | null;
   playerDiedFirstBefore10: boolean;
-  deaths: EnrichedDeath[];
+  deaths: StoredDeathEvidence[];
   timelineAvailable: boolean;
 };
 
@@ -127,11 +127,41 @@ const CHAMPION_COLORS = [
   "#91d27a",
 ];
 
-export function buildRiotDashboard(result: RiotSyncResult): DashboardViewModel {
-  const normalized = result.matches
+export const RIOT_ANALYSIS_MATCH_LIMIT = 100;
+
+export function normalizeRiotMatches(result: RiotSyncResult): StoredRiotMatch[] {
+  return result.matches
     .map((match) => normalizeMatch(match, result.account.puuid))
-    .filter((match): match is NormalizedMatch => match !== null)
+    .filter((match): match is StoredRiotMatch => match !== null)
     .sort((left, right) => right.playedAtMs - left.playedAtMs);
+}
+
+export function isStoredRiotMatch(value: unknown): value is StoredRiotMatch {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const candidate = value as Partial<StoredRiotMatch>;
+  return (
+    typeof candidate.playedAtMs === "number" &&
+    typeof candidate.role === "string" &&
+    typeof candidate.champion === "string" &&
+    typeof candidate.opponentChampion === "string" &&
+    typeof candidate.timelineAvailable === "boolean" &&
+    Array.isArray(candidate.deaths) &&
+    Boolean(
+      candidate.record &&
+        typeof candidate.record === "object" &&
+        typeof candidate.record.id === "string" &&
+        typeof candidate.record.playedAt === "string",
+    )
+  );
+}
+
+export function buildRiotDashboard(
+  result: RiotSyncResult,
+  storedMatches?: StoredRiotMatch[],
+): DashboardViewModel {
+  const normalized = [...(storedMatches ?? normalizeRiotMatches(result))]
+    .sort((left, right) => right.playedAtMs - left.playedAtMs)
+    .slice(0, RIOT_ANALYSIS_MATCH_LIMIT);
   const deathEvidence = normalized.flatMap((match) => match.deaths);
   const roleSamples = aggregateRoles(normalized);
   const championSamples = aggregateChampions(normalized);
@@ -367,7 +397,7 @@ export function buildRiotDashboard(result: RiotSyncResult): DashboardViewModel {
 function normalizeMatch(
   synced: RiotSyncedMatch,
   playerPuuid: string,
-): NormalizedMatch | null {
+): StoredRiotMatch | null {
   const info = asRecord(synced.detail.info);
   const participants = recordArray(info?.participants)
     .map(toParticipant)
@@ -488,7 +518,7 @@ function buildDeaths(options: {
   frames: TimelineFrame[];
   events: JsonRecord[];
   playedAtMs: number;
-}): EnrichedDeath[] {
+}): StoredDeathEvidence[] {
   const {
     synced,
     player,
@@ -632,7 +662,7 @@ function buildDeaths(options: {
     });
 }
 
-function aggregateChampions(matches: NormalizedMatch[]): ChampionSample[] {
+function aggregateChampions(matches: StoredRiotMatch[]): ChampionSample[] {
   return grouped(matches, (match) => championKey(match.role, match.champion)).map(
     (group) => {
       const newest = group.slice(0, 10);
@@ -677,7 +707,7 @@ function aggregateChampions(matches: NormalizedMatch[]): ChampionSample[] {
   );
 }
 
-function aggregateRoles(matches: NormalizedMatch[]): RoleSample[] {
+function aggregateRoles(matches: StoredRiotMatch[]): RoleSample[] {
   return grouped(matches, (match) => match.role).map((group) => {
     const newest = group.slice(0, 10);
     const laneMatches = group.filter((match) => match.goldDiffAt10 !== null);
@@ -708,7 +738,7 @@ function aggregateRoles(matches: NormalizedMatch[]): RoleSample[] {
   });
 }
 
-function aggregateMatchups(matches: NormalizedMatch[]): MatchupSample[] {
+function aggregateMatchups(matches: StoredRiotMatch[]): MatchupSample[] {
   return grouped(
     matches.filter((match) => match.opponentChampion !== "Unknown"),
     (match) =>
@@ -747,9 +777,9 @@ function aggregateMatchups(matches: NormalizedMatch[]): MatchupSample[] {
   });
 }
 
-function buildSpatialEvidence(deaths: EnrichedDeath[]) {
+function buildSpatialEvidence(deaths: StoredDeathEvidence[]) {
   const positioned = deaths.filter(
-    (death): death is EnrichedDeath & {
+    (death): death is StoredDeathEvidence & {
       position: MapPosition;
       zoneId: string;
       zoneName: string;
@@ -829,7 +859,7 @@ function buildSpatialEvidence(deaths: EnrichedDeath[]) {
 function buildFocusOptions(
   analysis: ReturnType<typeof analyzeDashboard>,
   spatial: ReturnType<typeof buildSpatialEvidence>,
-  matches: NormalizedMatch[],
+  matches: StoredRiotMatch[],
 ) {
   const options: DashboardViewModel["focusOptions"] = [];
   const deathPattern = analysis.deathPatterns[0];
@@ -1156,7 +1186,7 @@ function eventTimestamp(event: JsonRecord) {
   return finiteNumber(event.timestamp) ?? 0;
 }
 
-function earlyDeathRateByChampion(matches: NormalizedMatch[]) {
+function earlyDeathRateByChampion(matches: StoredRiotMatch[]) {
   const result = new Map<string, number>();
   for (const group of grouped(matches, (match) => championKey(match.role, match.champion))) {
     const timingMatches = group.filter((match) => match.timelineAvailable);
@@ -1182,7 +1212,7 @@ function grouped<T>(items: T[], key: (item: T) => string) {
   return Array.from(groups.values());
 }
 
-function trendFor(matches: NormalizedMatch[]): TrendDirection {
+function trendFor(matches: StoredRiotMatch[]): TrendDirection {
   if (matches.length < 6) return "steady";
   const split = Math.floor(matches.length / 2);
   const recent = matches.slice(0, split);
