@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "source": "demo",
+  "description": "Illustrative ClimbLoop fixture derived from lib/demo-data.ts; not observed player results.",
+  "matches": [
+    {
+      "playedAt": "2026-07-30T21:14:00-05:00",
+      "champion": "Ahri",
+      "role": "MID",
+      "patch": "26.15",
+      "won": false,
+      "goldDiffAt10": -528,
+      "deathsBefore10": 2
+    },
+    {
+      "playedAt": "2026-07-30T19:48:00-05:00",
+      "champion": "Orianna",
+      "role": "MID",
+      "patch": "26.15",
+      "won": true,
+      "goldDiffAt10": 186,
+      "deathsBefore10": 0
+    },
+    {
+      "playedAt": "2026-07-28T22:03:00-05:00",
+      "champion": "Ahri",
+      "role": "MID",
+      "patch": "26.15",
+      "won": false,
+      "goldDiffAt10": -142,
+      "deathsBefore10": 1
+    },
+    {
+      "playedAt": "2026-07-28T20:37:00-05:00",
+      "champion": "Vex",
+      "role": "MID",
+      "patch": "26.15",
+      "won": true,
+      "goldDiffAt10": 311,
+      "deathsBefore10": 0
+    },
+    {
+      "playedAt": "2026-07-26T21:26:00-05:00",
+      "champion": "Vi",
+      "role": "JUNGLE",
+      "patch": "26.15",
+      "won": false,
+      "goldDiffAt10": -376,
+      "deathsBefore10": 1
+    },
+    {
+      "playedAt": "2026-07-24T20:10:00-05:00",
+      "champion": "Ahri",
+      "role": "MID",
+      "patch": "26.14",
+      "won": true,
+      "goldDiffAt10": 244,
+      "deathsBefore10": 0
+    },
+    {
+      "playedAt": "2026-07-22T22:41:00-05:00",
+      "champion": "Orianna",
+      "role": "MID",
+      "patch": "26.14",
+      "won": false,
+      "goldDiffAt10": -298,
+      "deathsBefore10": 1
+    },
+    {
+      "playedAt": "2026-07-22T20:58:00-05:00",
+      "champion": "Ahri",
+      "role": "MID",
+      "patch": "26.14",
+      "won": true,
+      "goldDiffAt10": 391,
+      "deathsBefore10": 0
+    },
+    {
+      "playedAt": "2026-07-20T19:33:00-05:00",
+      "champion": "Nautilus",
+      "role": "SUPPORT",
+      "patch": "26.14",
+      "won": true,
+      "goldDiffAt10": 104,
+      "deathsBefore10": 1
+    },
+    {
+      "playedAt": "2026-07-20T18:01:00-05:00",
+      "champion": "Orianna",
+      "role": "MID",
+      "patch": "26.14",
+      "won": true,
+      "goldDiffAt10": 217,
+      "deathsBefore10": 0
+    },
+    {
+      "playedAt": "2026-07-18T22:18:00-05:00",
+      "champion": "Syndra",
+      "role": "MID",
+      "patch": "26.14",
+      "won": false,
+      "goldDiffAt10": -611,
+      "deathsBefore10": 2
+    },
+    {
+      "playedAt": "2026-07-18T20:44:00-05:00",
+      "champion": "Vex",
+      "role": "MID",
+      "patch": "26.14",
+      "won": true,
+      "goldDiffAt10": 128,
+      "deathsBefore10": 0
+    }
+  ]
+}

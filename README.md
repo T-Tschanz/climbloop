@@ -17,6 +17,33 @@ A sync uses Riot's server APIs to:
 
 Raw details and timelines are used only during the server request and are never stored. D1 retains normalized match records and derived death evidence for the newest 100 games per player. The sync response is sent with `Cache-Control: no-store` and omits the Riot API key, PUUID, raw match DTOs, and raw timelines.
 
+## Data science portfolio
+
+The **Performance explorer** adds champion, role, patch and inclusive UTC date filters to the retained match evidence. It shows observed win rates with 95% Wilson intervals, mean lane gold at 10, games with an early death, and chronological blocks of up to 10 games. Each metric reports its own evidence denominator. Missing lane checkpoints and timelines stay missing rather than becoming zeros.
+
+Champion comparisons show observed and adjusted rates side by side. Adjusted rates use a 10-game prior at the same-role baseline, calculated across all champions under the selected role, date and patch filters. These are descriptive estimates, not predictions or validated coaching outcomes. The explorer does not change the existing coaching scores.
+
+The explorer's 12-match demo comes from the existing illustrative match fixture, with identifiers removed. It is separate from the dashboard's larger illustrative aggregate cards. Start with [the case study](analysis/CASE_STUDY.md) for the data audit, results and limitations.
+
+### Reproduce the Python analysis
+
+Python 3.10+ is required; there are no third-party Python dependencies, API calls or credentials.
+
+```powershell
+python analysis/analyze.py
+python -m unittest discover -s analysis -p "test_*.py"
+```
+
+This reads the immutable [demo dataset](analysis/demo-matches.json) and writes `outputs/analysis/summary.json` and `report.md`, including the input SHA-256, Python version, schema, row count, missingness, subgroup estimates and chronological summaries. Outputs are ignored by Git. The demo intentionally has a small sample and cannot establish coaching effectiveness.
+
+Use **Export filtered JSON** to analyze the current selection locally:
+
+```powershell
+python analysis/analyze.py "C:/path/to/climbloop-riot-analysis.json"
+```
+
+Exports omit account and match identifiers, but timestamps and performance evidence can still be personal. Review before sharing. Older device caches lack explorer rows; sync again to populate them. The current scope is exploratory analysis; a recommendation backtest with strictly chronological evaluation remains future work.
+
 ## Local setup
 
 Prerequisite: Node.js `>=22.13.0`.

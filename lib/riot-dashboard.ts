@@ -193,6 +193,15 @@ export function buildRiotDashboard(
     analysisWindow: `${normalized.length} ranked Solo/Duo matches analyzed; ${evidence.timelinesAvailable} timelines; ${laneCheckpoints} lane checkpoints at 10:00`,
     matchCount: normalized.length,
     warningCount: result.warnings.length,
+    analysisMatches: normalized.map((match) => ({
+      playedAt: match.record.playedAt,
+      champion: match.champion,
+      role: match.role,
+      patch: match.record.patch,
+      won: match.record.won,
+      goldDiffAt10: match.goldDiffAt10,
+      deathsBefore10: match.timelineAvailable ? match.record.deathsBefore10 : null,
+    })),
     evidence,
     player,
   };

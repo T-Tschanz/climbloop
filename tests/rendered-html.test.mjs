@@ -34,6 +34,12 @@ test("server-renders the ClimbLoop ranked coaching dashboard", async () => {
   assert.match(html, /Good afternoon/);
   assert.match(html, /Vael014/);
   assert.match(html, /Death patterns/);
+  assert.match(html, /Performance explorer/);
+  assert.match(html, /95% Wilson interval/);
+  // A single SVG title text node avoids browser hydration mismatches.
+  assert.match(html, /<title>Win rate by chronological block<\/title>/);
+  assert.match(html, /Illustrative demo/);
+  assert.match(html, /Export filtered JSON/);
   assert.match(html, /Connect Riot ID/);
   assert.doesNotMatch(html, /RGAPI-|RIOT_API_KEY/);
   assert.match(html, /rel="manifest"[^>]+href="[^"]*\/manifest\.webmanifest"/);

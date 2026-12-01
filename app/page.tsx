@@ -7,6 +7,10 @@ import type {
   RiotSyncResponseData,
 } from "@/lib/dashboard-view";
 
+import PerformanceExplorer from "./performance-explorer";
+import analysisDemo from "@/analysis/demo-matches.json";
+import { isAnalysisMatch } from "@/lib/performance-analysis";
+
 type ModalName = "connect" | "reflect" | null;
 
 const LIVE_CACHE_KEY = "climbloop-live-dashboard-v1";
@@ -162,6 +166,7 @@ const demoPrimaryThreat = demoDashboardData.analysis.climbPlan.matchupWatchlist[
 const demoDashboardView: DashboardViewModel = {
   schemaVersion: 1,
   source: "demo",
+  analysisMatches: analysisDemo.matches,
   generatedAt: demoDashboardData.generatedAt,
   analysisWindow: demoDashboardData.analysisWindow,
   matchCount: demoDashboardData.matches.length,
@@ -282,6 +287,10 @@ export default function Home() {
   const modalReturnFocus = useRef<HTMLElement | null>(null);
 
   const dashboard = liveDashboard ?? demoDashboardView;
+  const analysisMatches = useMemo(
+    () => (Array.isArray(dashboard.analysisMatches) ? dashboard.analysisMatches.filter(isAnalysisMatch) : []),
+    [dashboard.analysisMatches],
+  );
   const {
     champions,
     focusOptions,
@@ -501,6 +510,7 @@ export default function Home() {
             ["patterns", "02", "Death patterns"],
             ["pool", "03", "Champion pool"],
             ["matches", "04", "Match review"],
+            ["analysis", "05", "Performance explorer"],
           ].map(([id, number, label]) => (
             <button
               key={id}
@@ -914,6 +924,8 @@ export default function Home() {
             )}
           </div>
         </section>
+
+        <PerformanceExplorer key={dashboard.source} matches={analysisMatches} source={dashboard.source} />
 
         <footer>
           <strong>ClimbLoop</strong>

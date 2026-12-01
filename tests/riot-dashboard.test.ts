@@ -142,6 +142,7 @@ test("caps retained coaching context at the newest 100 matches", () => {
 
   const dashboard = buildRiotDashboard(result, history);
   assert.equal(dashboard.matchCount, RIOT_ANALYSIS_MATCH_LIMIT);
+  assert.equal(dashboard.analysisMatches?.length, RIOT_ANALYSIS_MATCH_LIMIT);
   assert.equal(dashboard.evidence.analyzedMatches, RIOT_ANALYSIS_MATCH_LIMIT);
 });
 
@@ -378,3 +379,14 @@ function timelineFrame(
   }
   return { timestamp, participantFrames, events };
 }
+
+test("explorer rows preserve missing evidence and omit Riot identity fields", () => {
+  const result = fixtureSyncResult();
+  result.matches[0] = { ...result.matches[0], timeline: null };
+  const dashboard = buildRiotDashboard(result);
+  assert.equal(dashboard.analysisMatches?.length, 2);
+  assert.ok(dashboard.analysisMatches?.some((row) => row.goldDiffAt10 === null && row.deathsBefore10 === null));
+  assert.deepEqual(Object.keys(dashboard.analysisMatches![0]).sort(),
+    ["playedAt", "champion", "role", "patch", "won", "goldDiffAt10", "deathsBefore10"].sort());
+  assert.doesNotMatch(JSON.stringify(dashboard.analysisMatches), /test-player-puuid|puuid|participantFrames|matchId/);
+});

@@ -1,9 +1,13 @@
+import type { AnalysisMatch } from "./performance-analysis";
+
 export type ConfidenceLabel = "High" | "Medium" | "Learning";
 export type ConfidenceTone = "high" | "medium" | "low";
 export type ChampionFit = "Main" | "Test" | "Bench";
 
 export interface DashboardViewModel {
   schemaVersion: 1;
+  /** Optional so dashboards cached before the explorer remain compatible. */
+  analysisMatches?: AnalysisMatch[];
   source: "demo" | "riot";
   generatedAt: string;
   syncedAt?: string;
