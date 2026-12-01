@@ -72,6 +72,19 @@ Rank lookup failure and per-match 404s can become warnings so usable match evide
 
 All recommendations describe the synced player's own history. They are not global champion tier lists or universal counter-pick claims.
 
+### How to interpret a recommendation
+
+ClimbLoop uses deterministic scoring rules with hand-selected weights and statistical shrinkage. It does not train a predictive model. Recommendations summarize patterns in the retained match history and suggest a focus for the next five-game block.
+
+For example, a champion with 3 wins in 4 games has a raw win rate of 75%. If the player's role baseline is 50%, the 10-game prior produces an adjusted rate of `(3 + 10 * 0.5) / (4 + 10)`, about 57%. That adjusted rate is one input to the recommendation score; the score also considers recent form, lane gold, stability, and an uncertainty penalty.
+
+- **Recommendation scores** rank options within this player's observed history. A score of 80 is not an 80% chance of winning.
+- **Confidence labels** are sample-size indicators. Learning, Medium, and High do not represent calibrated probabilities that the advice is correct, and do not account for every source of uncertainty.
+- **Win-rate displays** depend on context: champion and role tables show observed win rates; the primary-role summary shows a shrunk estimate. Neither predicts the next game's outcome.
+- **Matchup and death labels** identify recurring evidence worth reviewing. They cannot establish that an opponent caused a loss or that a death was avoidable.
+
+The weights, confidence thresholds, and coaching effectiveness have not been validated on held-out player histories or in a controlled study. Historical patterns may reflect patch changes, opponent strength, role selection, and other confounders. The fixture tests verify selected calculations and data-handling behavior; they do not demonstrate improved rank or future predictive accuracy. Treat the next block as an opportunity to review the advice against new games.
+
 ### Champions
 
 Matches are grouped by normalized role and champion. Champion win rate is shrunk toward that player's role baseline with a 10-game prior to reduce overreaction to small samples. The recommendation score combines posterior win rate (50%), recent form (20%), lane gold at 10 (18%), and lane stability (12%), then applies an uncertainty penalty. Confidence rises with sample size and is shown as Learning, Medium, or High.
@@ -166,4 +179,4 @@ Development keys are for prototypes, not public production traffic. Register the
 - `npm run start` — run the built app
 - `npm run test:unit` — run analytics unit tests
 - `npm test` — run the full verification suite
-- `npm run db:generate` — generate Drizzle migrations if server persistence is added later
+- `npm run db:generate` — generate Drizzle migrations for schema changes
