@@ -254,6 +254,9 @@ export function buildRiotDashboard(
   const analysis = analyzeDashboard(input);
   const spatial = buildSpatialEvidence(deathEvidence);
   const championEarlyDeath = earlyDeathRateByChampion(normalized);
+  const championEvidence = new Map(championSamples.map((sample) => [
+    championKey(sample.role, sample.champion), sample,
+  ]));
   const matchupEvidence = new Map(
     matchupSamples.map((sample) => [
       matchupKey(sample.role, sample.playerChampion, sample.opponentChampion),
@@ -302,19 +305,8 @@ export function buildRiotDashboard(
       fit: index === 0 ? "Main" : index < 3 ? "Test" : "Bench",
       games: champion.games,
       winRate: Math.round(champion.rawWinRate * 100),
-      gold10:
-        Math.round(
-          championSamples.find(
-            (sample) =>
-              sample.role === champion.role &&
-              sample.champion === champion.champion,
-          )?.averageGoldDiffAt10 ?? 0,
-        ),
-      earlyDeath: Math.round(
-        (championEarlyDeath.get(
-          championKey(champion.role, champion.champion),
-        ) ?? 0) * 100,
-      ),
+      gold10: roundNullable(championEvidence.get(championKey(champion.role, champion.champion))?.averageGoldDiffAt10 ?? null),
+      earlyDeath: roundNullable(championEarlyDeath.get(championKey(champion.role, champion.champion)) ?? null, 100),
       confidence: confidenceLabel(champion.confidenceTier),
       confidenceTone: champion.confidenceTier,
       color: championColor(champion.champion),
@@ -324,10 +316,8 @@ export function buildRiotDashboard(
       ? {
           name: primaryThreat.opponentChampion,
           games: primaryThreat.games,
-          laneGold: Math.round(primaryThreatSample?.averageGoldDiffAt10 ?? 0),
-          earlyDeath: Math.round(
-            (primaryThreatSample?.firstDeathRate ?? 0) * 100,
-          ),
+          laneGold: roundNullable(primaryThreatSample?.averageGoldDiffAt10 ?? null),
+          earlyDeath: roundNullable(primaryThreatSample?.firstDeathRate ?? null, 100),
           threat: primaryThreat.threatScore,
           dangerPeak: spatial.peakGankWindow?.startLabel,
           context: primaryThreat.evidence,
@@ -369,10 +359,8 @@ export function buildRiotDashboard(
       return {
         name: matchup.opponentChampion,
         games: matchup.games,
-        laneGold: Math.round(sample?.averageGoldDiffAt10 ?? 0),
-        earlyDeath: Math.round(
-          (sample?.firstDeathRate ?? 0) * 100,
-        ),
+        laneGold: roundNullable(sample?.averageGoldDiffAt10 ?? null),
+        earlyDeath: roundNullable(sample?.firstDeathRate ?? null, 100),
         threat: matchup.threatScore,
         label: threatLabel(matchup.threatLevel, matchup.sampleConfidence),
       };
@@ -693,10 +681,10 @@ function aggregateChampions(matches: StoredRiotMatch[]): ChampionSample[] {
           ),
         ),
         csPerMinute: average(group.map((match) => match.record.csPerMinute)),
-        averageGoldDiffAt10: average(
+        averageGoldDiffAt10: averageEvidence(
           laneMatches.map((match) => match.goldDiffAt10!),
         ),
-        averageXpDiffAt10: average(
+        averageXpDiffAt10: averageEvidence(
           laneMatches
             .filter((match) => match.xpDiffAt10 !== null)
             .map((match) => match.xpDiffAt10!),
@@ -708,7 +696,7 @@ function aggregateChampions(matches: StoredRiotMatch[]): ChampionSample[] {
                   match.record.deathsBefore10 >= 2 ||
                   (match.goldDiffAt10 !== null && match.goldDiffAt10 <= -500),
               ).length / timingMatches.length
-            : 0,
+            : null,
         trend: trendFor(group),
         signature: signatureForRole(group[0].role),
       };
@@ -733,15 +721,15 @@ function aggregateRoles(matches: StoredRiotMatch[]): RoleSample[] {
       wins: group.filter((match) => match.record.won).length,
       recentGames: newest.length,
       recentWins: newest.filter((match) => match.record.won).length,
-      averageGoldDiffAt10: average(
+      averageGoldDiffAt10: averageEvidence(
         laneMatches.map((match) => match.goldDiffAt10!),
       ),
-      averageDeathsBefore10: average(
+      averageDeathsBefore10: averageEvidence(
         timingMatches.map((match) => match.record.deathsBefore10),
       ),
       processScore: processScores.length
         ? clamp(average(processScores), 0, 100)
-        : 50,
+        : null,
       trend: trendFor(group),
     };
   });
@@ -764,10 +752,10 @@ function aggregateMatchups(matches: StoredRiotMatch[]): MatchupSample[] {
       role: group[0].role,
       games: group.length,
       wins: group.filter((match) => match.record.won).length,
-      averageGoldDiffAt10: average(
+      averageGoldDiffAt10: averageEvidence(
         laneMatches.map((match) => match.goldDiffAt10!),
       ),
-      averageXpDiffAt10: average(
+      averageXpDiffAt10: averageEvidence(
         laneMatches
           .filter((match) => match.xpDiffAt10 !== null)
           .map((match) => match.xpDiffAt10!),
@@ -776,8 +764,8 @@ function aggregateMatchups(matches: StoredRiotMatch[]): MatchupSample[] {
         timingMatches.length > 0
           ? timingMatches.filter((match) => match.playerDiedFirstBefore10)
               .length / timingMatches.length
-          : 0,
-      deathsBefore10PerGame: average(
+          : null,
+      deathsBefore10PerGame: averageEvidence(
         timingMatches.map((match) => match.record.deathsBefore10),
       ),
       recentGames: newest.length,
@@ -1196,7 +1184,7 @@ function eventTimestamp(event: JsonRecord) {
 }
 
 function earlyDeathRateByChampion(matches: StoredRiotMatch[]) {
-  const result = new Map<string, number>();
+  const result = new Map<string, number | null>();
   for (const group of grouped(matches, (match) => championKey(match.role, match.champion))) {
     const timingMatches = group.filter((match) => match.timelineAvailable);
     result.set(
@@ -1204,7 +1192,7 @@ function earlyDeathRateByChampion(matches: StoredRiotMatch[]) {
       timingMatches.length > 0
         ? timingMatches.filter((match) => match.record.deathsBefore10 > 0)
             .length / timingMatches.length
-        : 0,
+        : null,
     );
   }
   return result;
@@ -1226,16 +1214,17 @@ function trendFor(matches: StoredRiotMatch[]): TrendDirection {
   const split = Math.floor(matches.length / 2);
   const recent = matches.slice(0, split);
   const older = matches.slice(split);
+  const useDeaths = matches.every((match) => match.timelineAvailable);
   const recentScore = average(
     recent.map(
       (match) =>
-        (match.record.won ? 1 : 0) - match.record.deathsBefore10 * 0.12,
+        (match.record.won ? 1 : 0) - (useDeaths ? match.record.deathsBefore10 * 0.12 : 0),
     ),
   );
   const olderScore = average(
     older.map(
       (match) =>
-        (match.record.won ? 1 : 0) - match.record.deathsBefore10 * 0.12,
+        (match.record.won ? 1 : 0) - (useDeaths ? match.record.deathsBefore10 * 0.12 : 0),
     ),
   );
   if (recentScore - olderScore >= 0.12) return "improving";
@@ -1394,6 +1383,14 @@ function nonEmptyString(value: unknown) {
 
 function finiteNumber(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function roundNullable(value: number | null, scale = 1) {
+  return value === null ? null : Math.round(value * scale);
+}
+
+function averageEvidence(values: number[]) {
+  return values.length ? average(values) : null;
 }
 
 function average(values: number[]) {

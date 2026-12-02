@@ -33,7 +33,7 @@ class AnalysisTests(unittest.TestCase):
         self.assertAlmostEqual(ahri["adjusted_rate"], 5 / 11)
 
     def test_fixture_and_validation(self):
-        source, rows = load_dataset(Path(__file__).with_name("demo-matches.json"))
+        source, rows, _ = load_dataset(Path(__file__).with_name("demo-matches.json"))
         self.assertEqual(source, "demo")
         self.assertEqual(len(rows), 12)
         self.assertTrue(all(set(row) == {"playedAt", "champion", "role", "patch", "won", "goldDiffAt10", "deathsBefore10"} for row in rows))

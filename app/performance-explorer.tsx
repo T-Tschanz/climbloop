@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { championComparisons, EMPTY_FILTERS, filterMatches, performanceBlocks, publicAnalysisMatch,
+import { championComparisons, EMPTY_FILTERS, filterMatches, performanceBlocks, buildAnalysisExport,
   summarizeMatches, type AnalysisMatch } from "@/lib/performance-analysis";
 import "./performance-explorer.css";
 
@@ -27,9 +27,7 @@ export default function PerformanceExplorer({ matches, source }: { matches: Anal
   const metricLabel = metric === "winRate" ? "Win rate" : metric === "meanGold10" ? "Gold difference at 10" : "Games with an early death";
   const invalidDates = Boolean(filters.from && filters.to && filters.from > filters.to);
   function download() {
-    const payload = { schemaVersion: 1, source,
-      description: source === "demo" ? "Illustrative ClimbLoop fixture; not observed player results." : "Derived personal match evidence. Review timestamps before sharing.",
-      matches: filtered.map(publicAnalysisMatch) };
+    const payload = buildAnalysisExport(matches, filters, source);
     const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2) + "\n"], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url; link.download = `climbloop-${source}-analysis.json`; link.click();
@@ -89,7 +87,7 @@ export default function PerformanceExplorer({ matches, source }: { matches: Anal
           {groups.map((group) => <tr key={`${group.role}:${group.champion}`}><th>{group.champion}<small>{group.role}</small></th><td>{group.games}{group.games < 20 && <small>Small sample</small>}</td><td>{pct(group.winRate)}</td><td>{interval(group.interval)}</td><td>{pct(group.baseline)}</td><td>{pct(group.adjustedRate)}</td></tr>)}
         </tbody></table></div>
       </>}
-      <details className="analysis-methods"><summary>Methods and limitations</summary><p>Intervals describe sampling uncertainty under a binomial model. Repeated games, patch changes and selection effects can violate that model. Filtering many groups can surface chance differences. Missing gold and timeline evidence is excluded from the relevant denominator, never filled with zero. These are descriptive associations; they do not establish causes or prove that following a recommendation improves rank.</p><p>Exports contain timestamps, champions, roles, patches, results and derived metrics. They omit Riot ID, PUUID, match IDs, raw timelines and credentials. Review your history before sharing an export.</p></details>
+      <details className="analysis-methods"><summary>Methods and limitations</summary><p>Intervals describe sampling uncertainty under a binomial model. Repeated games, patch changes and selection effects can violate that model. Filtering many groups can surface chance differences. Missing gold and timeline evidence is excluded from the relevant denominator, never filled with zero. These are descriptive associations; they do not establish causes or prove that following a recommendation improves rank.</p><p>Exports contain timestamps, champions, roles, patches, results and derived metrics. They include selected filter values and role-baseline game/win counts so adjusted rates can be reproduced. They omit Riot ID, PUUID, match IDs, raw timelines and credentials. Review your history before sharing an export.</p></details>
     </div>
   </section>;
 }

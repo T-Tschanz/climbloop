@@ -31,8 +31,8 @@ def parse_date(value):
 
 def load_dataset(path):
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(payload, dict) or payload.get("schemaVersion") != 1 or payload.get("source") not in ("demo", "riot"):
-        raise ValueError("Expected a version 1 ClimbLoop analysis export with demo or riot source")
+    if not isinstance(payload, dict) or payload.get("schemaVersion") not in (1, 2) or payload.get("source") not in ("demo", "riot"):
+        raise ValueError("Expected a version 1 or 2 ClimbLoop analysis export with demo or riot source")
     rows = payload.get("matches")
     if not isinstance(rows, list):
         raise ValueError("matches must be an array")
@@ -51,7 +51,40 @@ def load_dataset(path):
         early = row["deathsBefore10"]
         if early is not None and (early < 0 or early != int(early)):
             raise ValueError(f"Row {index}: early deaths must be a nonnegative integer or null")
-    return payload["source"], [{key: row[key] for key in FIELDS} for row in rows]
+    baselines = None
+    if payload["schemaVersion"] == 2:
+        metadata = payload.get("roleBaselines")
+        filters = payload.get("filters")
+        if not isinstance(metadata, list) or not isinstance(filters, dict) or any(
+                not isinstance(filters.get(key), str) for key in ("champion", "role", "patch", "from", "to")):
+            raise ValueError("Version 2 requires filter metadata and role-baseline counts")
+        for key in ("from", "to"):
+            if filters[key]:
+                datetime.strptime(filters[key], "%Y-%m-%d")
+        baselines = {}
+        for item in metadata:
+            if (not isinstance(item, dict) or item.get("role") not in ("TOP", "JUNGLE", "MID", "BOTTOM", "SUPPORT")
+                    or type(item.get("games")) is not int or item["games"] < 1
+                    or type(item.get("wins")) is not int or not 0 <= item["wins"] <= item["games"]
+                    or item["role"] in baselines):
+                raise ValueError("Invalid role-baseline counts")
+            baselines[item["role"]] = {"games": item["games"], "wins": item["wins"]}
+        selected_counts = defaultdict(lambda: {"games": 0, "wins": 0})
+        for row in rows:
+            day = parse_date(row["playedAt"]).date().isoformat()
+            if (any(filters[key] and row[key] != filters[key] for key in ("champion", "role", "patch"))
+                    or (filters["from"] and day < filters["from"])
+                    or (filters["to"] and day > filters["to"])):
+                raise ValueError("Exported row contradicts its filter metadata")
+            counts = selected_counts[row["role"]]
+            counts["games"] += 1
+            counts["wins"] += row["won"]
+        for role, selected in selected_counts.items():
+            reference = baselines.get(role)
+            if (reference is None or selected["wins"] > reference["wins"]
+                    or selected["games"] - selected["wins"] > reference["games"] - reference["wins"]):
+                raise ValueError("Reference cohort cannot contain the selected results")
+    return payload["source"], [{key: row[key] for key in FIELDS} for row in rows], baselines
 
 
 def summarize(rows):
@@ -66,7 +99,7 @@ def summarize(rows):
             "timing_games": len(timing), "early_death_rate": early / len(timing) if timing else None}
 
 
-def analyze(rows):
+def analyze(rows, role_baselines=None):
     groups, roles = defaultdict(list), defaultdict(list)
     for row in rows:
         groups[(row["role"], row["champion"])].append(row)
@@ -74,7 +107,9 @@ def analyze(rows):
     comparisons = []
     for (role, champion), group in sorted(groups.items()):
         summary = summarize(group)
-        baseline = summarize(roles[role])["win_rate"]
+        reference = role_baselines[role] if role_baselines is not None else {
+            "games": len(roles[role]), "wins": sum(row["won"] for row in roles[role])}
+        baseline = reference["wins"] / reference["games"]
         comparisons.append({"champion": champion, "role": role, **summary,
                             "role_baseline": baseline,
                             "adjusted_rate": (summary["wins"] + 10 * baseline) / (summary["games"] + 10)})
@@ -114,7 +149,7 @@ def markdown(report):
         interval = " to ".join(percent(x) for x in row["wilson_95"])
         lines.append(f"| {label(row['champion'])} | {row['role']} | {row['games']} | {percent(row['win_rate'])} | {percent(row['role_baseline'])} | {percent(row['adjusted_rate'])} | {interval} |")
     lines += ["", "## Interpretation and limits", "",
-              "Adjusted rate = (wins + 10 * role baseline) / (games + 10). Role baselines use this input cohort. "
+              "Adjusted rate = (wins + 10 * role baseline) / (games + 10). Version 2 exports preserve the browser's reference-cohort counts; version 1 derives baselines from the input rows. "
               "This is descriptive shrinkage using an empirical reference, not a trained or validated win predictor.", "",
               "Null gold and early-death values are excluded from their own denominators. No missing evidence is imputed as zero. "
               "Wilson intervals assume binomial trials; repeated-player dependence, patch changes and selection can violate that assumption. "
@@ -133,9 +168,9 @@ def main():
     outputs = [args.output / "summary.json", args.output / "report.md"]
     if args.input.resolve() in [path.resolve() for path in outputs]:
         parser.error("Output must not overwrite the input dataset")
-    source, rows = load_dataset(args.input)
+    source, rows, baselines = load_dataset(args.input)
     report = {"source": source, "input_sha256": hashlib.sha256(args.input.read_bytes()).hexdigest(),
-              "python_version": platform.python_version(), **analyze(rows)}
+              "python_version": platform.python_version(), "role_baselines": baselines, **analyze(rows, baselines)}
     args.output.mkdir(parents=True, exist_ok=True)
     outputs[0].write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     outputs[1].write_text(markdown(report), encoding="utf-8")

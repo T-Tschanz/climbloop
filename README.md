@@ -21,13 +21,13 @@ Raw details and timelines are used only during the server request and are never 
 
 The **Performance explorer** adds champion, role, patch and inclusive UTC date filters to the retained match evidence. It shows observed win rates with 95% Wilson intervals, mean lane gold at 10, games with an early death, and chronological blocks of up to 10 games. Each metric reports its own evidence denominator. Missing lane checkpoints and timelines stay missing rather than becoming zeros.
 
-Champion comparisons show observed and adjusted rates side by side. Adjusted rates use a 10-game prior at the same-role baseline, calculated across all champions under the selected role, date and patch filters. These are descriptive estimates, not predictions or validated coaching outcomes. The explorer does not change the existing coaching scores.
+Champion comparisons show observed and adjusted rates side by side. Adjusted rates use a 10-game prior at the same-role baseline, calculated across all champions under the selected role, date and patch filters. These are descriptive estimates, not predictions or validated coaching outcomes. When scoring evidence is unavailable, the coach excludes that component and renormalizes the remaining weights; missing lane or timeline metrics are displayed as Unavailable.
 
 The explorer's 12-match demo comes from the existing illustrative match fixture, with identifiers removed. It is separate from the dashboard's larger illustrative aggregate cards. Start with [the case study](analysis/CASE_STUDY.md) for the data audit, results and limitations.
 
 ### Reproduce the Python analysis
 
-Python 3.10+ is required; there are no third-party Python dependencies, API calls or credentials.
+Python 3.10+ is required; there are no third-party Python dependencies, API calls or credentials. The cross-language regression tests additionally use the project's existing Node/tsx installation (`npm ci`); they skip that bridge when it is unavailable.
 
 ```powershell
 python analysis/analyze.py
@@ -36,13 +36,13 @@ python -m unittest discover -s analysis -p "test_*.py"
 
 This reads the immutable [demo dataset](analysis/demo-matches.json) and writes `outputs/analysis/summary.json` and `report.md`, including the input SHA-256, Python version, schema, row count, missingness, subgroup estimates and chronological summaries. Outputs are ignored by Git. The demo intentionally has a small sample and cannot establish coaching effectiveness.
 
-Use **Export filtered JSON** to analyze the current selection locally:
+Use **Export filtered JSON** to analyze the current selection locally. Version 2 exports include filter metadata and per-role game/win counts from the reference cohort, so champion-filtered adjusted rates reproduce the browser. The Python tool also accepts the original version 1 demo fixture:
 
 ```powershell
 python analysis/analyze.py "C:/path/to/climbloop-riot-analysis.json"
 ```
 
-Exports omit account and match identifiers, but timestamps and performance evidence can still be personal. Review before sharing. Older device caches lack explorer rows; sync again to populate them. The current scope is exploratory analysis; a recommendation backtest with strictly chronological evaluation remains future work.
+Exports omit account and match identifiers, but timestamps, selected filters, reference-cohort counts and performance evidence can still be personal. Review before sharing. Older device caches lack explorer rows; sync again to populate them. The current scope is exploratory analysis; a recommendation backtest with strictly chronological evaluation remains future work.
 
 ## Local setup
 
@@ -110,15 +110,15 @@ For example, a champion with 3 wins in 4 games has a raw win rate of 75%. If the
 - **Win-rate displays** depend on context: champion and role tables show observed win rates; the primary-role summary shows a shrunk estimate. Neither predicts the next game's outcome.
 - **Matchup and death labels** identify recurring evidence worth reviewing. They cannot establish that an opponent caused a loss or that a death was avoidable.
 
-The weights, confidence thresholds, and coaching effectiveness have not been validated on held-out player histories or in a controlled study. Historical patterns may reflect patch changes, opponent strength, role selection, and other confounders. The fixture tests verify selected calculations and data-handling behavior; they do not demonstrate improved rank or future predictive accuracy. Treat the next block as an opportunity to review the advice against new games.
+The weights, confidence thresholds, and coaching effectiveness have not been validated on held-out player histories or in a controlled study. Historical patterns may reflect patch changes, opponent strength, role selection, and other confounders. The fixture tests verify selected calculations, filtered-export parity, timeout handling, account identity resets, progress restoration and missing-evidence behavior; they do not demonstrate improved rank or future predictive accuracy. Treat the next block as an opportunity to review the advice against new games.
 
 ### Champions
 
-Matches are grouped by normalized role and champion. Champion win rate is shrunk toward that player's role baseline with a 10-game prior to reduce overreaction to small samples. The recommendation score combines posterior win rate (50%), recent form (20%), lane gold at 10 (18%), and lane stability (12%), then applies an uncertainty penalty. Confidence rises with sample size and is shown as Learning, Medium, or High.
+Matches are grouped by normalized role and champion. Champion win rate is shrunk toward that player's role baseline with a 10-game prior to reduce overreaction to small samples. The recommendation score combines posterior win rate (50%), recent form (20%), lane gold at 10 (18%), and lane stability (12%), then applies an uncertainty penalty. Unavailable components are excluded and the observed weights are renormalized. Confidence rises with sample size and is shown as Learning, Medium, or High.
 
 ### Roles
 
-Role scoring uses a 12-game prior around the player's overall result. The recommendation combines posterior win rate (55%), recent form (20%), and a process score (25%). Process blends gold difference at 10 with survival before 10; if lane checkpoint evidence is unavailable, it uses only the available survival evidence. Roles are ordered as Primary, Secondary, then Off-role.
+Role scoring uses a 12-game prior around the player's overall result. The recommendation combines posterior win rate (55%), recent form (20%), and a process score (25%). Process blends gold difference at 10 with survival before 10; if lane checkpoint evidence is unavailable, it uses only the available survival evidence. If process evidence is entirely unavailable, that component is excluded and the result-based weights are renormalized. Roles are ordered as Primary, Secondary, then Off-role.
 
 ### Personal matchups
 
@@ -158,6 +158,7 @@ The cache contains derived personal match evidence, so clear site data on a shar
 ```powershell
 npm run test:unit
 npm run lint
+npm run typecheck
 npm run build
 npm test
 ```
@@ -165,7 +166,7 @@ npm test
 - `tests/riot-dashboard.test.ts` uses deterministic fixtures for role normalization, map orientation/zones, missing-timeline handling, aggregates, death evidence, and compact-output privacy.
 - `tests/rendered-html.test.mjs` builds and renders the app, verifies the ClimbLoop surface, and checks that server secrets are absent from rendered/browser source.
 - Tests do not call Riot and do not require a real API key.
-- `npm test` runs unit tests, a production build, and the rendered HTML checks.
+- `npm test` runs unit tests, a production build, rendered HTML checks, generated Cloudflare runtime declarations and TypeScript checking. `npm run typecheck` builds the Worker, generates declarations from its actual configuration and checks types. Generated declarations stay in ignored `.wrangler/`, rather than adding a large generated file to source control.
 
 ## Deployment
 

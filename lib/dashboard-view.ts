@@ -48,8 +48,8 @@ export interface DashboardViewModel {
     fit: ChampionFit;
     games: number;
     winRate: number;
-    gold10: number;
-    earlyDeath: number;
+    gold10: number | null;
+    earlyDeath: number | null;
     confidence: ConfidenceLabel;
     confidenceTone: ConfidenceTone;
     color: string;
@@ -64,8 +64,8 @@ export interface DashboardViewModel {
   primaryThreat: {
     name: string;
     games: number;
-    laneGold: number;
-    earlyDeath: number;
+    laneGold: number | null;
+    earlyDeath: number | null;
     threat: number;
     dangerPeak?: string;
     context: string;
@@ -119,8 +119,8 @@ export interface DashboardViewModel {
   matchups: Array<{
     name: string;
     games: number;
-    laneGold: number;
-    earlyDeath: number;
+    laneGold: number | null;
+    earlyDeath: number | null;
     threat: number;
     label: string;
   }>;

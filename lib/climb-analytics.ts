@@ -32,6 +32,18 @@ const rate = (wins: number, games: number) =>
 
 const percent = (value: number) => `${round(value * 100, 1)}%`;
 
+/** Renormalize weights over observed evidence only. */
+const weightedEvidence = (parts: Array<[number, number | null]>): number | null => {
+  let weighted = 0;
+  let weight = 0;
+  for (const [componentWeight, value] of parts) {
+    if (value === null) continue;
+    weighted += componentWeight * value;
+    weight += componentWeight;
+  }
+  return weight ? weighted / weight : null;
+};
+
 const sigmoid = (value: number) => 1 / (1 + Math.exp(-value));
 
 const posteriorRate = (
@@ -89,22 +101,21 @@ export function calculateChampionConfidence(
     sample.games + CHAMPION_PRIOR_GAMES,
   );
   const confidence = sampleConfidence(sample.games, 12);
-  const laneScore = sigmoid(sample.averageGoldDiffAt10 / 240);
-  const stabilityScore = 1 - clamp(sample.laneCollapseRate);
+  const laneScore = sample.averageGoldDiffAt10 === null ? null : sigmoid(sample.averageGoldDiffAt10 / 240);
+  const stabilityScore = sample.laneCollapseRate === null ? null : 1 - clamp(sample.laneCollapseRate);
   const uncertaintyPenalty = (1 - confidence / 100) * 7;
   const recommendationScore = clamp(
-    (0.5 * posteriorWinRate +
-      0.2 * recentPosteriorWinRate +
-      0.18 * laneScore +
-      0.12 * stabilityScore) *
+    weightedEvidence([[0.5, posteriorWinRate], [0.2, recentPosteriorWinRate],
+      [0.18, laneScore], [0.12, stabilityScore]])! *
       100 -
       uncertaintyPenalty,
     0,
     100,
   );
 
-  const lanePhrase =
-    sample.averageGoldDiffAt10 >= 0
+  const lanePhrase = sample.averageGoldDiffAt10 === null
+    ? "lane checkpoint unavailable"
+    : sample.averageGoldDiffAt10 >= 0
       ? `+${round(sample.averageGoldDiffAt10)}g at 10`
       : `${round(sample.averageGoldDiffAt10)}g at 10`;
   const caveat = confidence < 55 ? "; sample is still provisional" : "";
@@ -120,8 +131,8 @@ export function calculateChampionConfidence(
     credibleHigh: interval.high,
     sampleConfidence: confidence,
     confidenceTier: confidenceTier(confidence),
-    laneScore: round(laneScore * 100),
-    stabilityScore: round(stabilityScore * 100),
+    laneScore: laneScore === null ? null : round(laneScore * 100),
+    stabilityScore: stabilityScore === null ? null : round(stabilityScore * 100),
     recommendationScore: round(recommendationScore),
     trend: sample.trend,
     reason: `${percent(rawWinRate)} over ${sample.games} games, ${lanePhrase}${caveat}`,
@@ -146,12 +157,11 @@ export function calculateRoleConfidence(
     8,
   );
   const confidence = sampleConfidence(sample.games, 16);
-  const normalizedProcess = clamp(sample.processScore / 100);
+  const normalizedProcess = sample.processScore === null ? null : clamp(sample.processScore / 100);
   const uncertaintyPenalty = (1 - confidence / 100) * 8;
   const recommendationScore = clamp(
-    (0.55 * posteriorWinRate +
-      0.2 * recentPosteriorWinRate +
-      0.25 * normalizedProcess) *
+    weightedEvidence([[0.55, posteriorWinRate], [0.2, recentPosteriorWinRate],
+      [0.25, normalizedProcess]])! *
       100 -
       uncertaintyPenalty,
     0,
@@ -165,7 +175,7 @@ export function calculateRoleConfidence(
     posteriorWinRate,
     sampleConfidence: confidence,
     confidenceTier: confidenceTier(confidence),
-    processScore: round(sample.processScore),
+    processScore: sample.processScore === null ? null : round(sample.processScore),
     recommendationScore: round(recommendationScore),
     trend: sample.trend,
     designation: "Off-role",
@@ -195,25 +205,27 @@ export function calculateMatchupThreat(
     MATCHUP_PRIOR_GAMES,
   );
   const confidence = sampleConfidence(sample.games, 7);
-  const goldPressure = sigmoid(-sample.averageGoldDiffAt10 / 220);
-  const firstDeathPressure = clamp(sample.firstDeathRate / 0.55);
+  const goldPressure = sample.averageGoldDiffAt10 === null ? null : sigmoid(-sample.averageGoldDiffAt10 / 220);
+  const firstDeathPressure = sample.firstDeathRate === null ? null : clamp(sample.firstDeathRate / 0.55);
   const lanePressure =
-    0.65 * goldPressure + 0.35 * firstDeathPressure;
+    weightedEvidence([[0.65, goldPressure], [0.35, firstDeathPressure]]);
   const lossRisk = 1 - posteriorWinRate;
   const rawThreat =
-    0.5 * lossRisk + 0.35 * lanePressure + 0.15 * firstDeathPressure;
+    weightedEvidence([[0.5, lossRisk], [0.2275, goldPressure], [0.2725, firstDeathPressure]])!;
   const evidenceDiscount = 0.75 + 0.25 * (confidence / 100);
   const score = clamp(rawThreat * evidenceDiscount) * 100;
 
   const diagnosis =
-    sample.averageGoldDiffAt10 <= -200 || sample.firstDeathRate >= 0.4
+    (sample.averageGoldDiffAt10 !== null && sample.averageGoldDiffAt10 <= -200) ||
+    (sample.firstDeathRate !== null && sample.firstDeathRate >= 0.4)
       ? "early-lane pressure"
-      : sample.averageGoldDiffAt10 >= 0 &&
+      : sample.averageGoldDiffAt10 !== null && sample.averageGoldDiffAt10 >= 0 &&
           posteriorWinRate < championBaselineWinRate - 0.05
         ? "post-lane conversion"
         : "mixed evidence";
-  const goldText =
-    sample.averageGoldDiffAt10 >= 0
+  const goldText = sample.averageGoldDiffAt10 === null
+    ? "unavailable lane gold"
+    : sample.averageGoldDiffAt10 >= 0
       ? `+${round(sample.averageGoldDiffAt10)}g`
       : `${round(sample.averageGoldDiffAt10)}g`;
 
@@ -229,7 +241,7 @@ export function calculateMatchupThreat(
     sampleConfidence: confidence,
     threatScore: round(score),
     threatLevel: threatLevel(score),
-    lanePressureScore: round(lanePressure * 100),
+    lanePressureScore: lanePressure === null ? null : round(lanePressure * 100),
     diagnosis,
     evidence: `${sample.wins}-${sample.games - sample.wins} record and ${goldText} average at 10 across ${sample.games} games`,
   };
@@ -394,7 +406,7 @@ export function analyzeDashboard(input: DashboardInput): DashboardAnalysis {
     (sum, role) => sum + role.wins,
     0,
   );
-  const overallBaseline = rate(totalRoleWins, totalRoleGames) || 0.5;
+  const overallBaseline = totalRoleGames > 0 ? rate(totalRoleWins, totalRoleGames) : 0.5;
 
   const roles = input.roleSamples
     .map((sample) => calculateRoleConfidence(sample, overallBaseline))

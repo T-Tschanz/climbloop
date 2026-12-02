@@ -17,7 +17,7 @@ const Z = 1.959963984540054;
 export function isAnalysisMatch(value: unknown): value is AnalysisMatch {
   if (!value || typeof value !== "object") return false;
   const row = value as Partial<AnalysisMatch>;
-  return typeof row.playedAt === "string" && Number.isFinite(Date.parse(row.playedAt)) &&
+  return typeof row.playedAt === "string" && /(?:Z|[+-]\d{2}:\d{2})$/.test(row.playedAt) && Number.isFinite(Date.parse(row.playedAt)) &&
     typeof row.champion === "string" && Boolean(row.champion) &&
     typeof row.role === "string" && ["TOP", "JUNGLE", "MID", "BOTTOM", "SUPPORT"].includes(row.role) &&
     typeof row.patch === "string" && Boolean(row.patch) && typeof row.won === "boolean" &&
@@ -38,14 +38,51 @@ export function wilsonInterval(wins: number, games: number): [number, number] | 
   const half = Z * Math.sqrt(p * (1 - p) / games + Z * Z / (4 * games * games)) / denominator;
   return [Math.max(0, center - half), Math.min(1, center + half)];
 }
-export function filterMatches(matches: AnalysisMatch[], filters: AnalysisFilters): AnalysisMatch[] {
-  return matches.filter((match) => {
-    const day = new Date(match.playedAt).toISOString().slice(0, 10);
-    return (!filters.champion || match.champion === filters.champion) &&
-      (!filters.role || match.role === filters.role) && (!filters.patch || match.patch === filters.patch) &&
-      (!filters.from || day >= filters.from) && (!filters.to || day <= filters.to);
-  }).sort((a, b) => Date.parse(a.playedAt) - Date.parse(b.playedAt));
+function matchingSelection(match: AnalysisMatch, filters: AnalysisFilters): boolean {
+  const day = new Date(match.playedAt).toISOString().slice(0, 10);
+  return (!filters.champion || match.champion === filters.champion) &&
+    (!filters.role || match.role === filters.role) && (!filters.patch || match.patch === filters.patch) &&
+    (!filters.from || day >= filters.from) && (!filters.to || day <= filters.to);
 }
+
+function chronological(matches: AnalysisMatch[]): AnalysisMatch[] {
+  return [...matches].sort((a, b) => Date.parse(a.playedAt) - Date.parse(b.playedAt));
+}
+
+export function filterMatches(matches: AnalysisMatch[], filters: AnalysisFilters): AnalysisMatch[] {
+  return chronological(matches.filter((match) => matchingSelection(match, filters)));
+}
+
+export interface RoleBaseline { role: string; games: number; wins: number }
+
+function comparisonData(matches: AnalysisMatch[], filters: AnalysisFilters) {
+  const selected: AnalysisMatch[] = [];
+  const roles = new Map<string, RoleBaseline>();
+  const referenceFilters = { ...filters, champion: "" };
+  for (const match of matches) {
+    if (!matchingSelection(match, referenceFilters)) continue;
+    let role = roles.get(match.role);
+    if (!role) {
+      role = { role: match.role, games: 0, wins: 0 };
+      roles.set(match.role, role);
+    }
+    role.games += 1;
+    role.wins += Number(match.won);
+    if (!filters.champion || match.champion === filters.champion) selected.push(match);
+  }
+  return { selected, roles };
+}
+
+/** Version 2 carries reference aggregates, so a champion filter is reproducible. */
+export function buildAnalysisExport(matches: AnalysisMatch[], filters: AnalysisFilters, source: "demo" | "riot") {
+  const { selected, roles } = comparisonData(matches, filters);
+  return { schemaVersion: 2, source,
+    description: source === "demo" ? "Illustrative ClimbLoop fixture; not observed player results." : "Derived personal match evidence. Review timestamps before sharing.",
+    filters: { ...filters },
+    roleBaselines: [...roles.values()].sort((a, b) => a.role.localeCompare(b.role)),
+    matches: chronological(selected).map(publicAnalysisMatch) };
+}
+
 export function summarizeMatches(matches: AnalysisMatch[]) {
   const games = matches.length;
   const wins = matches.filter((match) => match.won).length;
@@ -58,17 +95,18 @@ export function summarizeMatches(matches: AnalysisMatch[]) {
     earlyInterval: wilsonInterval(earlyGames, timing.length) };
 }
 export function championComparisons(matches: AnalysisMatch[], filters: AnalysisFilters) {
-  // Date, patch and role selection define the reference cohort; champion does not.
-  const cohort = filterMatches(matches, { ...filters, champion: "" });
+  const { selected, roles } = comparisonData(matches, filters);
   const groups = new Map<string, AnalysisMatch[]>();
-  for (const match of filterMatches(matches, filters)) {
+  for (const match of selected) {
     const key = `${match.role}:${match.champion}`;
-    groups.set(key, [...(groups.get(key) ?? []), match]);
+    const group = groups.get(key);
+    if (group) group.push(match);
+    else groups.set(key, [match]);
   }
   return [...groups.values()].map((group) => {
     const summary = summarizeMatches(group);
-    const reference = cohort.filter((match) => match.role === group[0].role);
-    const baseline = reference.filter((match) => match.won).length / reference.length;
+    const reference = roles.get(group[0].role)!;
+    const baseline = reference.wins / reference.games;
     return { ...summary, champion: group[0].champion, role: group[0].role, baseline,
       adjustedRate: (summary.wins + 10 * baseline) / (summary.games + 10) };
   }).sort((a, b) => b.games - a.games || a.champion.localeCompare(b.champion) || a.role.localeCompare(b.role));

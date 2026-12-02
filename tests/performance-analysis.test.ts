@@ -40,3 +40,22 @@ test("cached rows are validated and exports strip unknown identity fields", () =
   const exported = publicAnalysisMatch({ ...match(), puuid: "private-identity" } as AnalysisMatch);
   assert.doesNotMatch(JSON.stringify(exported), /private-identity|puuid/);
 });
+
+
+import { buildAnalysisExport } from "../lib/performance-analysis";
+import demo from "../analysis/demo-matches.json";
+
+test("filtered exports preserve reference aggregates without exporting unrelated rows", () => {
+  const filters = { ...EMPTY_FILTERS, champion: "Ahri", role: "MID", patch: "26.14" };
+  const output = buildAnalysisExport(demo.matches, filters, "demo");
+  assert.equal(output.schemaVersion, 2);
+  assert.deepEqual(output.filters, filters);
+  assert.equal(output.matches.length, 2);
+  assert.ok(output.matches.every((row) => row.champion === "Ahri"));
+  assert.deepEqual(output.roleBaselines, [{ role: "MID", games: 6, wins: 4 }]);
+  const expected = championComparisons(demo.matches, filters)[0];
+  const reference = output.roleBaselines[0];
+  const wins = output.matches.filter((row) => row.won).length;
+  assert.ok(Math.abs((wins + 10 * reference.wins / reference.games) / (output.matches.length + 10) - expected.adjustedRate) < 1e-12);
+  assert.doesNotMatch(JSON.stringify(output), /puuid|matchId|riotId/);
+});

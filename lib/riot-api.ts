@@ -224,6 +224,7 @@ class RiotApiClient {
     const timeout = setTimeout(() => controller.abort(), RIOT_API_TIMEOUT_MS);
 
     let response: Response;
+    let body: unknown;
     try {
       response = await fetch(url, {
         headers: {
@@ -232,6 +233,8 @@ class RiotApiClient {
         },
         signal: controller.signal,
       });
+      // The deadline covers headers AND body consumption.
+      body = await readJsonResponse(response);
     } catch (error) {
       if (isAbortError(error)) {
         throw new RiotApiError({
@@ -250,7 +253,6 @@ class RiotApiClient {
       clearTimeout(timeout);
     }
 
-    const body = await readJsonResponse(response);
     if (!response.ok) {
       const retryAfterSeconds = parseRetryAfter(
         response.headers.get("retry-after"),

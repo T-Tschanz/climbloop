@@ -390,3 +390,50 @@ test("explorer rows preserve missing evidence and omit Riot identity fields", ()
     ["playedAt", "champion", "role", "patch", "won", "goldDiffAt10", "deathsBefore10"].sort());
   assert.doesNotMatch(JSON.stringify(dashboard.analysisMatches), /test-player-puuid|puuid|participantFrames|matchId/);
 });
+
+
+import { analyzeDashboard, calculateChampionConfidence, calculateRoleConfidence, calculateMatchupThreat } from "../lib/climb-analytics";
+import { demoDashboardInput, demoChampionSamples, demoRoleSamples, demoMatchupSamples } from "../lib/demo-data";
+
+test("no timelines means unavailable card metrics rather than clean lane evidence", () => {
+  const result = fixtureSyncResult();
+  result.matches = result.matches.map((match) => ({ ...match, timeline: null }));
+  const dashboard = buildRiotDashboard(result);
+  assert.equal(dashboard.evidence.timelinesAvailable, 0);
+  assert.ok(dashboard.champions.every((champion) => champion.gold10 === null && champion.earlyDeath === null));
+  assert.equal(dashboard.primaryThreat?.laneGold, null);
+  assert.equal(dashboard.primaryThreat?.earlyDeath, null);
+  assert.ok(dashboard.matchups.every((matchup) => matchup.laneGold === null && matchup.earlyDeath === null));
+  assert.doesNotMatch(JSON.stringify(dashboard), /NaN|Infinity/);
+});
+
+test("unavailable champion and role evidence is excluded from scoring weights", () => {
+  const sample = { ...demoChampionSamples[0], games: 30, wins: 15, recentGames: 10, recentWins: 5,
+    averageGoldDiffAt10: null, laneCollapseRate: null };
+  const missing = calculateChampionConfidence(sample, .5);
+  assert.equal(missing.laneScore, null);
+  assert.equal(missing.stabilityScore, null);
+  assert.equal(missing.recommendationScore, Math.round(50 - (1 - missing.sampleConfidence / 100) * 7));
+  assert.match(missing.reason, /unavailable/);
+  const observed = calculateChampionConfidence({ ...sample, averageGoldDiffAt10: 0, laneCollapseRate: 0 }, .5);
+  assert.equal(observed.laneScore, 50);
+  assert.equal(observed.stabilityScore, 100);
+  assert.ok(observed.recommendationScore > missing.recommendationScore);
+  const role = calculateRoleConfidence({ ...demoRoleSamples[0], games: 30, wins: 15, recentGames: 10, recentWins: 5, processScore: null }, .5);
+  assert.equal(role.processScore, null);
+  assert.equal(role.recommendationScore, Math.round(50 - (1 - role.sampleConfidence / 100) * 8));
+  const threat = calculateMatchupThreat({ ...demoMatchupSamples[0], averageGoldDiffAt10: null, firstDeathRate: null }, .5);
+  assert.equal(threat.lanePressureScore, null);
+  assert.equal(threat.diagnosis, "mixed evidence");
+  assert.ok(Number.isFinite(threat.threatScore));
+});
+
+test("a zero-win history keeps a zero empirical baseline", () => {
+  const input = { ...demoDashboardInput,
+    roleSamples: demoDashboardInput.roleSamples.map((sample) => ({ ...sample, wins: 0, recentWins: 0 })),
+    championSamples: demoDashboardInput.championSamples.map((sample) => ({ ...sample, wins: 0, recentWins: 0 })),
+    matchupSamples: [], deathEvents: [] };
+  const dashboard = analyzeDashboard(input);
+  assert.ok(dashboard.roles.every((role) => role.rawWinRate === 0 && role.posteriorWinRate === 0));
+  assert.ok(dashboard.champions.every((champion) => champion.posteriorWinRate === 0));
+});

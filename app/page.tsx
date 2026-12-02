@@ -9,6 +9,7 @@ import type {
 
 import PerformanceExplorer from "./performance-explorer";
 import analysisDemo from "@/analysis/demo-matches.json";
+import { parsePlanProgress, explorerIdentity, displayEvidence } from "@/lib/device-state";
 import { isAnalysisMatch } from "@/lib/performance-analysis";
 
 type ModalName = "connect" | "reflect" | null;
@@ -325,7 +326,7 @@ export default function Home() {
     const savedProgress = window.localStorage.getItem("climbloop-plan-progress");
     if (!savedProgress) return;
     const frame = window.requestAnimationFrame(() => {
-      setPlanProgress(Math.min(5, Number(savedProgress) || 2));
+      setPlanProgress(parsePlanProgress(savedProgress));
     });
     return () => window.cancelAnimationFrame(frame);
   }, []);
@@ -670,8 +671,8 @@ export default function Home() {
                     <span className="threat-score">{primaryThreat.threat}</span>
                   </div>
                   <div className="mini-metrics">
-                    <div><strong>{primaryThreat.laneGold > 0 ? "+" : ""}{primaryThreat.laneGold}</strong><span>gold @10</span></div>
-                    <div><strong>{primaryThreat.earlyDeath}%</strong><span>early death</span></div>
+                    <div><strong>{displayEvidence(primaryThreat.laneGold, "", true)}</strong><span>gold @10</span></div>
+                    <div><strong>{displayEvidence(primaryThreat.earlyDeath, "%")}</strong><span>early death</span></div>
                     <div><strong>{primaryThreat.dangerPeak ?? "—"}</strong><span>danger peak</span></div>
                   </div>
                   <p className="muted-copy">{primaryThreat.context}</p>
@@ -837,8 +838,8 @@ export default function Home() {
                     </div>
                     <span data-label="Evidence" className={`confidence ${champion.confidenceTone}`}>{champion.confidence}</span>
                     <strong data-label="Win rate">{champion.winRate}%</strong>
-                    <strong data-label="Gold @10" className={champion.gold10 >= 0 ? "positive" : "negative"}>{champion.gold10 >= 0 ? "+" : ""}{champion.gold10}</strong>
-                    <strong data-label="Early deaths">{champion.earlyDeath}%</strong>
+                    <strong data-label="Gold @10" className={champion.gold10 === null ? "" : champion.gold10 >= 0 ? "positive" : "negative"}>{displayEvidence(champion.gold10, "", true)}</strong>
+                    <strong data-label="Early deaths">{displayEvidence(champion.earlyDeath, "%")}</strong>
                     <span data-label="Fit" className={`fit-label ${champion.fit.toLowerCase()}`}>{champion.fit}</span>
                   </div>
                 ))
@@ -886,8 +887,8 @@ export default function Home() {
                     <span className="champion-avatar tiny">{initials(matchup.name)}</span>
                     <div className="matchup-name"><strong>{matchup.name}</strong><small>{matchup.games} games</small></div>
                     <div className="threat-track"><span style={{ width: `${matchup.threat}%` }} /></div>
-                    <div><strong className={matchup.laneGold < 0 ? "negative" : "positive"}>{matchup.laneGold > 0 ? "+" : ""}{matchup.laneGold}g</strong><small>at 10</small></div>
-                    <div><strong>{matchup.earlyDeath}%</strong><small>early death</small></div>
+                    <div><strong className={matchup.laneGold === null ? "" : matchup.laneGold < 0 ? "negative" : "positive"}>{displayEvidence(matchup.laneGold, "g", true)}</strong><small>at 10</small></div>
+                    <div><strong>{displayEvidence(matchup.earlyDeath, "%")}</strong><small>early death</small></div>
                     <span className="matchup-label">{matchup.label}</span>
                   </div>
                 ))
@@ -925,7 +926,7 @@ export default function Home() {
           </div>
         </section>
 
-        <PerformanceExplorer key={dashboard.source} matches={analysisMatches} source={dashboard.source} />
+        <PerformanceExplorer key={explorerIdentity(dashboard.source, dashboard.player.riotId, dashboard.player.region)} matches={analysisMatches} source={dashboard.source} />
 
         <footer>
           <strong>ClimbLoop</strong>

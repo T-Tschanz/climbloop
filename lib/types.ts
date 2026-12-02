@@ -60,9 +60,9 @@ export interface ChampionSample {
   recentWins: number;
   averageKda: number;
   csPerMinute: number;
-  averageGoldDiffAt10: number;
-  averageXpDiffAt10: number;
-  laneCollapseRate: number;
+  averageGoldDiffAt10: number | null;
+  averageXpDiffAt10: number | null;
+  laneCollapseRate: number | null;
   trend: TrendDirection;
   signature: string;
 }
@@ -74,9 +74,9 @@ export interface RoleSample {
   wins: number;
   recentGames: number;
   recentWins: number;
-  averageGoldDiffAt10: number;
-  averageDeathsBefore10: number;
-  processScore: number;
+  averageGoldDiffAt10: number | null;
+  averageDeathsBefore10: number | null;
+  processScore: number | null;
   trend: TrendDirection;
 }
 
@@ -89,10 +89,10 @@ export interface MatchupSample {
   role: Role;
   games: number;
   wins: number;
-  averageGoldDiffAt10: number;
-  averageXpDiffAt10: number;
-  firstDeathRate: number;
-  deathsBefore10PerGame: number;
+  averageGoldDiffAt10: number | null;
+  averageXpDiffAt10: number | null;
+  firstDeathRate: number | null;
+  deathsBefore10PerGame: number | null;
   recentGames: number;
   recentWins: number;
 }
@@ -124,8 +124,8 @@ export interface ChampionConfidence {
   credibleHigh: number;
   sampleConfidence: number;
   confidenceTier: ConfidenceTier;
-  laneScore: number;
-  stabilityScore: number;
+  laneScore: number | null;
+  stabilityScore: number | null;
   recommendationScore: number;
   trend: TrendDirection;
   reason: string;
@@ -138,7 +138,7 @@ export interface RoleAnalysis {
   posteriorWinRate: number;
   sampleConfidence: number;
   confidenceTier: ConfidenceTier;
-  processScore: number;
+  processScore: number | null;
   recommendationScore: number;
   trend: TrendDirection;
   designation: "Primary" | "Secondary" | "Off-role";
@@ -156,7 +156,7 @@ export interface MatchupThreat {
   sampleConfidence: number;
   threatScore: number;
   threatLevel: ThreatLevel;
-  lanePressureScore: number;
+  lanePressureScore: number | null;
   diagnosis: "early-lane pressure" | "post-lane conversion" | "mixed evidence";
   evidence: string;
 }

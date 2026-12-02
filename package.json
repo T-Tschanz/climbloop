@@ -9,10 +9,12 @@
     "dev": "vinext dev",
     "build": "vinext build",
     "start": "vinext start",
-    "test": "npm run test:unit && npm run build && node --test tests/rendered-html.test.mjs",
-    "test:unit": "tsx --test tests/riot-dashboard.test.ts tests/performance-analysis.test.ts",
-    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
-    "db:generate": "drizzle-kit generate"
+    "test": "npm run test:unit && npm run build && node --test tests/rendered-html.test.mjs && npm run types:generate && tsc --noEmit --incremental false",
+    "test:unit": "tsx --test tests/riot-dashboard.test.ts tests/performance-analysis.test.ts tests/riot-api.test.ts tests/device-state.test.ts",
+    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern .wrangler",
+    "db:generate": "drizzle-kit generate",
+    "types:generate": "wrangler types .wrangler/worker-runtime.d.ts --config dist/server/wrangler.json --strict-vars=false",
+    "typecheck": "npm run build && npm run types:generate && tsc --noEmit --incremental false"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",
