@@ -24,7 +24,6 @@ export class Simulator {
   private ownedSet?:string;
   private readonly owner:number;
   private ticket?:Ticket;
-  private serial=0;
   constructor(private readonly read:()=>Context){ this.owner=read().account; }
 
   prepare(choiceId:string, parts:ApplyRequest['parts']):ApplyRequest {
@@ -34,7 +33,7 @@ export class Simulator {
       !parts.length || !parts.every(p=>p==='runes'||p==='items') || new Set(parts).size!==parts.length)
       throw Error('Select a supported simulation choice');
     const request:ApplyRequest={version:1,generation:r.generation,revision:r.revision,packId:r.packId,
-      choiceId,parts:[...parts],confirmation:String(++this.serial)};
+      choiceId,parts:[...parts],confirmation:crypto.getRandomValues(new Uint32Array(4)).join('-')};
     this.ticket={request,account,before:encode(this.store),offer:encode(r),issued:now};
     return structuredClone(request);
   }

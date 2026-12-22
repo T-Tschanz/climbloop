@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>ClimbLoop · Draft replay</title>
+<style>/*STYLES*/</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3.5"><path d="M30 18A12 12 0 1 1 18 6M12 23 25 10M17 10H25V18"/></svg>ClimbLoop</div>
+  <div class="label"><i></i> Offline replay</div>
+</div></header>
+<main class="wrap">
+<section class="intro">
+  <div><div class="overline">Summoner’s Rift &nbsp;/&nbsp; Solo · Duo</div><h1>Draft decisions</h1></div>
+  <label class="check"><input id="stats" type="checkbox"> Test with synthetic win rates</label>
+</section>
+<section class="draft">
+  <div class="controls">
+    <label for="scene">Replay event</label><select id="scene"></select>
+    <button id="next" class="sub">Next event &nbsp; →</button>
+    <span id="clock"></span>
+  </div>
+  <div id="lineup"></div>
+</section>
+<div class="row"><h2 id="role"></h2><span id="basis"></span></div>
+<div id="options" aria-live="polite"></div>
+<section class="action">
+  <div class="checks"><label class="check"><input type="checkbox" id="runes" checked> Runes</label><label class="check"><input type="checkbox" id="items" checked> Item set</label></div>
+  <label class="sr" for="fault">Simulation condition</label>
+  <select id="fault"><option value="ok">Normal import</option><option value="full">No free page</option><option value="late">Timer expires</option><option value="swap">Trade before import</option><option value="edit">Manual edit</option></select>
+  <button id="apply">Simulate import</button>
+</section>
+<p id="feedback" role="status"></p>
+<footer>All teams, builds and results are examples. Nothing connects to League or changes your account.</footer>
+</main>
+<script>/*SCRIPT*/</script></body></html>

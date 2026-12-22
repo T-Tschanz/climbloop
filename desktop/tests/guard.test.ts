@@ -45,6 +45,12 @@ test('verified single-use request preserves unrelated content and readback',()=>
   client.apply(client.prepare('sustained',['items']));
   assert.equal(client.store.sets.length,2);
 });
+test('parallel simulators cannot exchange confirmations for identical choices',()=>{
+  const first=setup(), second=setup();
+  assert.equal(second.client.apply(first.request).items.status,'skipped');
+  assert.equal(second.client.writes,0);
+  assert.equal(first.client.apply(first.request).items.status,'verified');
+});
 test('partial success and ambiguous outcomes stay visible and never retry',()=>{
   const {client,request}=setup();
   client.store.capacity=1;

@@ -1,0 +1,23 @@
+:root{color-scheme:dark;--mint:#85ebbb;--muted:#a5b7b3;--gold:#f1ce89;--line:#29363a;--card:#11191d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 20% -15%,#15322b,transparent 52%),#090e11;min-height:100vh;color:#eef6f4;font:15px/1.48 "Segoe UI",system-ui,sans-serif}
+.wrap{width:min(1120px,94%);margin:auto}header{border-bottom:1px solid var(--line);background:#090f12bb}
+.bar,.intro,.row,.controls,.action,.checks,.brand,.label,.check,.choicehead,.team{display:flex;align-items:center;gap:14px}
+.bar,.intro,.row,.choicehead{justify-content:space-between}.bar{height:64px}.brand{font-size:21px;letter-spacing:-.7px;gap:7px;font-weight:700}
+svg,.overline,.label,#clock,.pick,.check input{color:var(--mint)}.overline,.label,.tag,.side,.pick{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;font-weight:700}
+.label{gap:9px}.label i{height:7px;width:7px;border-radius:100%;background:var(--mint)}h1,h2,h3,p{margin:0}h1{font-size:clamp(30px,4vw,40px);letter-spacing:-1.5px;line-height:1.2;margin-top:4px}h2{font-size:22px;letter-spacing:-.5px}
+.intro{margin:25px 0 18px}.check{gap:7px;cursor:pointer}.check input{margin:0;accent-color:var(--mint);width:17px;height:17px}
+.draft,.card,.action,.empty{background:var(--card);border:1px solid var(--line);border-radius:16px}.controls,.action{padding:13px 20px;flex-wrap:wrap}
+.controls{border-bottom:1px solid var(--line);background:#ffffff02}.controls label,#basis,footer,.description,.tag,.empty,.block span,.side{color:var(--muted)}
+#clock{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600}
+button,select{font:inherit;cursor:pointer;border:1px solid #354449;background:#192428;color:inherit;padding:8px 13px;border-radius:9px;font-size:14px}button{font-weight:600}button:hover,select:hover{border-color:var(--mint)}:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+#apply{background:var(--mint);border-color:transparent;color:#092119;font-weight:700}#apply:hover{background:#adfbd6}button:disabled{opacity:.43;cursor:default}
+#lineup{padding:14px 20px}.team{display:grid;grid-template-columns:100px repeat(5,1fr);gap:8px}.team+.team{margin-top:8px}.side{letter-spacing:1px}.team:first-child .side{color:var(--mint)}.team:last-child .side{color:var(--gold)}
+.champ{padding:7px 8px;text-align:center;background:#1b272b;border-radius:8px;font-weight:550}.team:last-child .champ{background:#292721;color:#f2e3c9}.champ.you{background:#1a4036;color:#a0f5cc;box-shadow:inset 0 0 0 1px #468168}
+.row{margin:21px 0 12px}#basis{font-size:13px;text-align:right}#options{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.card{display:flex;flex-direction:column;padding:19px 22px;cursor:pointer;min-width:0}.card.selected{border-color:#78d9b0;background:linear-gradient(150deg,#162f2b,#111b1f 54%)}
+.choicehead{margin:6px 0 7px}.choicehead strong{font-size:21px;letter-spacing:-.4px}.choicehead input{accent-color:var(--mint);height:19px;width:19px;margin:0}.description{font-size:14px;min-height:63px}
+.tree{font-size:16px;font-weight:650;color:var(--gold);margin:14px 0 3px}.perks{font-size:13px;color:#d4dfdc}.shards{font-size:13px;color:#afc2be;margin-top:5px}.evidence{color:var(--gold);font-size:13px;margin-top:8px}
+.blocks{margin-top:15px;border-top:1px solid var(--line);padding-top:10px}.block{display:grid;gap:10px;grid-template-columns:130px 1fr;font-size:13px;padding:4px 0}.block b{font-weight:550}.empty{grid-column:1/-1;padding:45px;text-align:center}
+.action{margin-top:16px}.checks{margin-right:auto;gap:24px}#feedback{color:var(--mint);margin:12px 0}footer{font-size:13px;padding-bottom:24px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:760px){.intro,.row{flex-direction:column;align-items:start;gap:10px}#basis{text-align:left}#options{grid-template-columns:1fr}.team{grid-template-columns:repeat(5,1fr);gap:4px}.side{grid-column:1/-1}.champ{font-size:12px;padding:7px 2px}.controls,.action,#lineup{padding:12px}.controls label{width:100%}.controls{gap:7px}.controls select{max-width:60%}#clock{width:100%}.block{grid-template-columns:100px 1fr}.action button,.action select{width:100%}.card{padding:15px}.label{font-size:10px}.brand{font-size:18px}.description{min-height:0}}
