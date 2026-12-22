@@ -10,11 +10,14 @@
     "build": "vinext build",
     "start": "vinext start",
     "test": "npm run test:unit && npm run build && node --test tests/rendered-html.test.mjs && npm run types:generate && tsc --noEmit --incremental false",
-    "test:unit": "tsx --test tests/riot-dashboard.test.ts tests/performance-analysis.test.ts tests/riot-api.test.ts tests/device-state.test.ts",
+    "test:unit": "tsx --test tests/*.test.ts",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern .wrangler",
     "db:generate": "drizzle-kit generate",
     "types:generate": "wrangler types .wrangler/worker-runtime.d.ts --config dist/server/wrangler.json --strict-vars=false",
-    "typecheck": "npm run build && npm run types:generate && tsc --noEmit --incremental false"
+    "typecheck": "npm run build && npm run types:generate && tsc --noEmit --incremental false",
+    "draft:replay": "npm --prefix desktop run replay",
+    "draft:preview": "npm --prefix desktop run build",
+    "draft:check": "npm --prefix desktop test && npm --prefix desktop run typecheck && npm --prefix desktop run lint && npm --prefix desktop run build"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",
@@ -31,12 +34,13 @@
     "@vitejs/plugin-react": "6.0.2",
     "@vitejs/plugin-rsc": "0.5.26",
     "drizzle-kit": "0.31.10",
+    "esbuild": "0.28.0",
     "eslint": "9.39.4",
     "eslint-config-next": "16.2.6",
     "react-server-dom-webpack": "19.2.6",
     "tailwindcss": "4.2.1",
-    "typescript": "5.9.3",
     "tsx": "4.22.1",
+    "typescript": "5.9.3",
     "vinext": "0.0.50",
     "vite": "8.0.13",
     "wrangler": "4.92.0"
