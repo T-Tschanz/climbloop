@@ -16,6 +16,7 @@
     "types:generate": "wrangler types .wrangler/worker-runtime.d.ts --config dist/server/wrangler.json --strict-vars=false",
     "typecheck": "npm run build && npm run types:generate && tsc --noEmit --incremental false",
     "stats:collect": "tsx collector/cli.ts",
+    "stats:options": "tsx collector/options-cli.ts",
     "draft:next": "node --import tsx workflow/next.ts",
     "draft:replay": "npm --prefix desktop run replay",
     "draft:preview": "npm --prefix desktop run build",

@@ -48,7 +48,9 @@ def ingest(data):
     source = data["source"]
     pattern = r"fixture-[0-9]+" if source == "fixture" else r"[1-9][0-9]*\.[0-9]+"
     allowed = {"match", "slot", "start", "end", "patch", "queue", "source", "championId",
-               "role", "enemies", "won", "candidateId", "firstItem", "rank", "rankAt"}
+               "role", "enemies", "won", "candidateId", "firstItem", "rank", "rankAt",
+               # Item path details are read by the options builder, never by the estimators here.
+               "starters", "boots", "items"}
     rows, games = {}, {}
     for i, raw in enumerate(data["rows"]):
         if not isinstance(raw, dict) or not set(raw) <= allowed:

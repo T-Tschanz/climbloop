@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { isRiotPlatform } from "../lib/riot-api";
 import { PacedClient } from "./client";
 import { collect, LADDER_TIERS, type Options } from "./collect";
+import { staticData } from "./data-dragon";
 import { MatchStore } from "./store";
 
 const { values } = parseArgs({ options: {
@@ -20,12 +21,6 @@ function whole(name: string, value: string, max: number) {
   const n = Number(value);
   if (!Number.isInteger(n) || n < 1 || n > max) throw new Error(`--${name} must be a whole number from 1 to ${max}.`);
   return n;
-}
-
-async function staticData(path: string): Promise<unknown> {
-  const response = await fetch(`https://ddragon.leagueoflegends.com${path}`, { signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw new Error(`Data Dragon returned ${response.status}.`);
-  return response.json();
 }
 
 async function main() {

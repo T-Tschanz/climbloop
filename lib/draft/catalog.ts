@@ -2,13 +2,15 @@ import type { Role } from "../types";
 import type { Candidate, Catalog, RunePage } from "./contracts";
 
 export type Trait = "peel" | "physicalDps" | "dive" | "durable" | "control" | "sustain" | "burst";
+// "popular" options come from collected matches and keep their listed order.
+export type Plan = "sustained" | "survival" | "popular";
 export type DraftCatalog = Catalog & {
   // All rules are scoped to this catalog's map and patch.
   traits: Record<number, readonly Trait[]>;
   styles: Record<number, number[][]>;
   shardRows: number[][];
   availableItems: number[];
-  plans: Record<string, "sustained" | "survival">;
+  plans: Record<string, Plan>;
 };
 type Target = { championId: number; role: Role; map: number; patch: string };
 

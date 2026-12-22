@@ -11,7 +11,10 @@ export type PopulationRow = {
   match: string; slot: number; start: number; end: number; patch: string;
   queue: number; source: "authorized"; championId: number; role: Role;
   enemies: number[]; won: boolean; candidateId: string | null; firstItem: number | null;
+  // Absent in rows collected before these were recorded. Absent means unknown, not empty.
+  starters?: number[]; boots?: number | null; items?: number[];
 };
+export type ItemRules = { completed: ReadonlySet<number>; boots: ReadonlySet<number> };
 
 const SUMMONERS_RIFT = 11;
 const ROLES: Record<string, Role> = {
@@ -40,6 +43,15 @@ export function matchKey(matchId: string, salt: string): string {
   return createHmac("sha256", salt).update(matchId).digest("hex").slice(0, 32);
 }
 
+/** Every boot upgrade. Plain Boots are a component. */
+export function bootUpgrades(itemJson: unknown): Set<number> {
+  return new Set(Object.entries(record(record(itemJson).data)).filter(([key, raw]) => {
+    const { tags, gold, maps } = record(raw);
+    return key !== "1001" && Array.isArray(tags) && tags.includes("Boots") &&
+      Number(record(gold).total) >= 900 && record(maps)[String(SUMMONERS_RIFT)] === true;
+  }).map(([key]) => Number(key)));
+}
+
 /** Finished items from Data Dragon: expensive, bought in the normal shop, not boots,
  * and with no further purchasable upgrade. */
 export function completedItems(itemJson: unknown): Set<number> {
@@ -63,19 +75,32 @@ export function completedItems(itemJson: unknown): Set<number> {
 /** lib/purchase-history.ts rejects a whole history when any item appears without a purchase.
  * Rune-granted items do that, which would drop players according to their runes. Only purchases
  * and undos matter here, so ignore the other transitions. */
-export function firstCompletedItem(timeline: unknown, slot: number, completed: ReadonlySet<number>): number | null {
+function purchases(timeline: unknown, slot: number): { itemId: number; timestamp: number }[] {
   const events = list(record(record(timeline).info).frames).flatMap(frame => list(frame.events))
     .filter(event => event.participantId === slot)
     .sort((a, b) => Number(a.timestamp) - Number(b.timestamp));
-  const bought: number[] = [];
-  for (const { type, itemId, beforeId } of events) {
-    if (type === "ITEM_PURCHASED" && id(itemId)) bought.push(itemId);
+  const bought: { itemId: number; timestamp: number }[] = [];
+  for (const { type, itemId, beforeId, timestamp } of events) {
+    if (type === "ITEM_PURCHASED" && id(itemId)) bought.push({ itemId, timestamp: Number(timestamp) });
     else if (type === "ITEM_UNDO" && id(beforeId)) {
-      const index = bought.lastIndexOf(beforeId);
+      const index = bought.findLastIndex(item => item.itemId === beforeId);
       if (index !== -1) bought.splice(index, 1);
     }
   }
-  return bought.find(item => completed.has(item)) ?? null;
+  return bought;
+}
+
+const STARTING_MS = 60_000;
+
+/** Opening purchase, first boot upgrade and the first three finished items, in order. */
+export function itemPath(timeline: unknown, slot: number, rules: ItemRules) {
+  const bought = purchases(timeline, slot);
+  const ids = bought.map(item => item.itemId);
+  return {
+    starters: bought.filter(item => item.timestamp <= STARTING_MS).map(item => item.itemId).sort((a, b) => a - b),
+    boots: ids.find(item => rules.boots.has(item)) ?? null,
+    items: [...new Set(ids.filter(item => rules.completed.has(item)))].slice(0, 3),
+  };
 }
 
 export function patchOf(match: unknown): string | null {
@@ -85,7 +110,7 @@ export function patchOf(match: unknown): string | null {
 
 /** All ten slots, or nothing when the match is a remake, incomplete or another mode. */
 export function normalizeMatch(
-  match: unknown, timeline: unknown, completed: ReadonlySet<number>, salt: string,
+  match: unknown, timeline: unknown, rules: ItemRules, salt: string,
 ): PopulationRow[] {
   const info = record(record(match).info);
   const matchId = record(record(match).metadata).matchId;
@@ -109,13 +134,14 @@ export function normalizeMatch(
   return players.map(player => {
     const role = ROLES[String(player.teamPosition)];
     const slot = player.participantId as number;
+    const path = timeline ? itemPath(timeline, slot, rules) : null;
     const { runes } = normalizeLoadoutEvidence(everyone, player, role, null);
     return {
       match: matchKey(matchId, salt), slot, start, end, patch, queue: RANKED_SOLO_QUEUE_ID,
       source: "authorized", championId: player.championId as number, role,
       enemies: players.filter(p => p.teamId !== player.teamId).map(p => p.championId as number).sort((a, b) => a - b),
       won: player.win as boolean, candidateId: runes ? pageId(runes) : null,
-      firstItem: timeline ? firstCompletedItem(timeline, slot, completed) : null,
+      firstItem: path?.items[0] ?? null, ...path,
     };
   });
 }

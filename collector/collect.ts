@@ -1,6 +1,6 @@
 import { RANKED_SOLO_QUEUE_ID, RIOT_PLATFORM_TO_REGION, type RiotPlatform } from "../lib/riot-api";
 import type { PacedClient } from "./client";
-import { completedItems, normalizeMatch, patchOf } from "./normalize";
+import { bootUpgrades, completedItems, normalizeMatch, patchOf, type ItemRules } from "./normalize";
 import type { MatchStore } from "./store";
 
 export const LADDER_TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"] as const;
@@ -34,13 +34,14 @@ export async function collect(options: Options, deps: Deps): Promise<number> {
   const since = Math.floor(((deps.now ?? Date.now)() - options.days * 86_400_000) / 1000);
   const versions = await staticData("/api/versions.json");
   if (!Array.isArray(versions)) throw new Error("Data Dragon did not return its version list.");
-  const itemsByPatch = new Map<string, Set<number>>();
+  const itemsByPatch = new Map<string, ItemRules>();
   const itemsFor = async (patch: string) => {
     let items = itemsByPatch.get(patch);
     if (!items) {
       const version = versions.find(v => typeof v === "string" && v.startsWith(`${patch}.`));
       // An unlisted patch has unknown items, never the items of a neighbouring patch.
-      items = version ? completedItems(await staticData(`/cdn/${version}/data/en_US/item.json`)) : new Set<number>();
+      const data = version ? await staticData(`/cdn/${version}/data/en_US/item.json`) : null;
+      items = { completed: completedItems(data), boots: bootUpgrades(data) };
       itemsByPatch.set(patch, items);
     }
     return items;
@@ -83,7 +84,7 @@ export async function collect(options: Options, deps: Deps): Promise<number> {
           const match = await client.get(region, path);
           const patch = patchOf(match);
           // Validate before spending a second request on the timeline.
-          const usable = patch !== null && normalizeMatch(match, null, new Set(), store.salt).length === 10;
+          const usable = patch !== null && normalizeMatch(match, null, { completed: new Set(), boots: new Set() }, store.salt).length === 10;
           const timeline = usable && options.timelines ? await client.get(region, `${path}/timeline`) : null;
           const rows = usable ? normalizeMatch(match, timeline, await itemsFor(patch), store.salt) : [];
           store.add(matchId, rows);

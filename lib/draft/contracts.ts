@@ -24,8 +24,10 @@ export type Candidate = {
   id: string; label: string; championId: number; role: Role;
   page: RunePage; blocks: ItemBlock[];
 };
+// Only reviewed (or synthetic) catalogs may produce choices. See recommend().
+export type CatalogSource = 'fixture' | 'reviewed' | 'unreviewed';
 export type Catalog = {
-  version: 1; patch: string; map: number; source: 'fixture' | 'reviewed';
+  version: 1; patch: string; map: number; source: CatalogSource;
   candidates: Candidate[];
 };
 export type Counts = { wins: number; games: number };
@@ -40,7 +42,7 @@ export type Choice = Candidate & {
 };
 export type Recommendation = Revision & {
   version: 1; patch: string; choices: Choice[]; reason: string;
-  source: 'fixture' | 'reviewed'; packId: string; expiresMs: number | null;
+  source: CatalogSource; packId: string; expiresMs: number | null;
 };
 export type ApplyRequest = Revision & {
   version: 1; confirmation: string; choiceId: string; packId: string;

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { KeyRejected, PacedClient, type Clock, type Fetch } from "../collector/client";
 import { collect, type Options } from "../collector/collect";
-import { completedItems, firstCompletedItem, normalizeMatch, pageId } from "../collector/normalize";
+import { completedItems, bootUpgrades, itemPath, normalizeMatch, pageId } from "../collector/normalize";
 import { MatchStore } from "../collector/store";
 
 const START = 1_790_000_000_000;
@@ -42,12 +42,13 @@ const buy = (timestamp: number, itemId: number, participantId = 1) =>
 const timeline = (...events: object[]) => ({ info: { frames: [{ timestamp: 0, events }] } });
 
 test("normalizes ten slots without identities", () => {
-  const rows = normalizeMatch(match("NA1_1"), timeline(buy(1, 1038), buy(2, 3031)), new Set([3031]), "salt");
+  const rows = normalizeMatch(match("NA1_1"), timeline(buy(1, 1038), buy(2, 3031)), { completed: new Set([3031]), boots: new Set() }, "salt");
   assert.equal(rows.length, 10);
   assert.deepEqual({ ...rows[2], match: "" }, {
     match: "", slot: 3, start: START, end: START + 1_800_000, patch: "16.24", queue: 420, source: "authorized",
     championId: 103, role: "MID", enemies: [106, 107, 108, 109, 110], won: true,
     candidateId: "8000-8200-8008-8009-9104-8017-8233-8236-5005-5008-5001", firstItem: null,
+    starters: [], boots: null, items: [],
   });
   assert.equal(rows[0].firstItem, 3031);
   assert.doesNotMatch(JSON.stringify(rows), /secret|NA1_1/i);
@@ -66,7 +67,7 @@ test("rejects remakes, other queues and incomplete matches", () => {
     (_, players) => { players.pop(); }, (_, players) => { players[0].win = false; },
     (_, players) => { players[9].championId = 101; }, info => { info.gameVersion = "unknown"; },
   ];
-  for (const edit of edits) assert.deepEqual(normalizeMatch(match("NA1_1", edit), null, new Set(), "salt"), []);
+  for (const edit of edits) assert.deepEqual(normalizeMatch(match("NA1_1", edit), null, { completed: new Set(), boots: new Set() }, "salt"), []);
 });
 
 test("finds finished items and resolves undone purchases", () => {
@@ -74,8 +75,12 @@ test("finds finished items and resolves undone purchases", () => {
   assert.deepEqual([...done].sort(), [3004, 3031]);
   const undo = { type: "ITEM_UNDO", timestamp: 3, beforeId: 3004, afterId: 0, participantId: 1 };
   const grantedItem = { type: "ITEM_DESTROYED", timestamp: 1, itemId: 2010, participantId: 1 };
-  assert.equal(firstCompletedItem(timeline(grantedItem, buy(2, 3004), undo, buy(4, 3031)), 1, done), 3031);
-  assert.equal(firstCompletedItem(timeline(buy(2, 3031, 2)), 1, done), null);
+  const rules = { completed: done, boots: bootUpgrades(itemJson) };
+  assert.deepEqual([...rules.boots], [3006]);
+  const events = timeline(buy(1, 2003), buy(1, 1055), grantedItem, buy(2, 3004), undo, buy(70_000, 3006),
+    buy(80_000, 3031), buy(90_000, 3004), buy(95_000, 3031));
+  assert.deepEqual(itemPath(events, 1, rules), { starters: [1055, 2003], boots: 3006, items: [3031, 3004] });
+  assert.deepEqual(itemPath(timeline(buy(2, 3031, 2)), 1, rules), { starters: [], boots: null, items: [] });
 });
 
 function fakeClock() {
