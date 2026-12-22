@@ -4,6 +4,7 @@ import {
   buildRiotDashboard,
   canonicalizePosition,
   classifyZone,
+  isStoredRiotMatch,
   normalizeRiotMatches,
   RIOT_ANALYSIS_MATCH_LIMIT,
   toRole,
@@ -14,8 +15,112 @@ import {
   type RiotSyncResult,
   type RiotTimelineDto,
 } from "../lib/riot-api";
+import { readLoadoutEvidence } from "../lib/loadout-evidence";
+import { buildAnalysisExport, EMPTY_FILTERS } from "../lib/performance-analysis";
 
 const PLAYER_PUUID = "test-player-puuid";
+
+function withPerks() {
+  const result = fixtureSyncResult();
+  const participants = result.matches[0].detail.info!.participants!;
+  const selections = (ids: number[]) => ids.map((perk) => ({ perk, var1: "private-stat" }));
+  participants[0].perks = {
+    // The description, not array position, identifies the primary tree.
+    styles: [
+      { description: "subStyle", style: 8300, selections: selections([8304, 8347]) },
+      { description: "primaryStyle", style: 8100, selections: selections([989898, 8139, 8140, 8105]) },
+    ],
+    statPerks: { defense: 5001, flex: 5008, offense: 5008 },
+  };
+  participants[0].championId = 979797;
+  participants.reverse();
+  return result;
+}
+
+test("new matches privately capture the actual player page and both sides independent of participant order", (t) => {
+  const result = withPerks();
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(result.syncedAt) });
+  const rows = normalizeRiotMatches(result);
+  const evidence = readLoadoutEvidence(JSON.parse(JSON.stringify(rows[0])).loadout);
+  assert.equal(evidence?.version, 1);
+  assert.deepEqual(evidence.draft, {
+    teamId: 100, championId: 979797, role: "MID",
+    blue: [2, 3, 4, 5, 979797], red: [6, 7, 8, 9, 10],
+  });
+  assert.deepEqual(evidence.runes, {
+    primary: 8100, secondary: 8300,
+    perks: [989898, 8139, 8140, 8105, 8304, 8347], shards: [5008, 5008, 5001],
+  });
+  assert.equal(evidence.quality.draft, "complete");
+  assert.equal(evidence.quality.runes, "complete");
+  assert.doesNotMatch(JSON.stringify(rows[0].loadout), /puuid|ally-top|enemy-|private-stat|NA1_TEST|participantId/i);
+
+  const dashboard = buildRiotDashboard(result, rows);
+  const legacy = rows.map((row) => ({ ...row, loadout: undefined }));
+  assert.deepEqual(dashboard, buildRiotDashboard(result, legacy));
+  const cache = { schemaVersion: 1, savedAt: result.syncedAt, dashboard };
+  const exported = buildAnalysisExport(dashboard.analysisMatches!, EMPTY_FILTERS, "riot");
+  assert.doesNotMatch(JSON.stringify([cache, exported]), /loadout|989898|979797|private-stat|selectedPerkIds/);
+});
+
+test("incomplete teams and malformed perk selections fail independently", () => {
+  const result = withPerks();
+  const participants = result.matches[0].detail.info!.participants!;
+  participants[0].championId = 9; // duplicate on red
+  const evidence = readLoadoutEvidence(normalizeRiotMatches(result)[0].loadout);
+  assert.equal(evidence?.draft, null);
+  assert.equal(evidence.quality.draft, "invalid");
+  assert.ok(evidence.runes);
+  participants[0].championId = 10;
+  participants[9].perks = { styles: [null], statPerks: {} };
+  const invalid = readLoadoutEvidence(normalizeRiotMatches(result)[0].loadout);
+  assert.ok(invalid?.draft);
+  assert.equal(invalid.runes, null);
+  assert.equal(invalid.quality.runes, "invalid");
+  assert.equal(readLoadoutEvidence(normalizeRiotMatches(result)[1].loadout)?.quality.runes, "missing");
+});
+
+test("legacy rows and rows with corrupt optional sections retain valid history", () => {
+  const [row] = normalizeRiotMatches(withPerks());
+  const legacy = { ...row };
+  delete legacy.loadout;
+  assert.ok(isStoredRiotMatch(legacy));
+  assert.equal(readLoadoutEvidence(legacy.loadout), undefined);
+  assert.equal(readLoadoutEvidence({ version: 2 }), undefined);
+  const good = readLoadoutEvidence(row.loadout);
+  assert.ok(good?.draft && good.runes);
+  const damaged = { ...row, loadout: { ...good, runes: { ...good.runes, perks: [1] } } };
+  assert.ok(isStoredRiotMatch(damaged));
+  const loaded = readLoadoutEvidence(damaged.loadout);
+  assert.deepEqual(loaded?.draft, good.draft);
+  assert.equal(loaded?.runes, null);
+  assert.equal(loaded?.quality.runes, "invalid");
+  const badSide = { ...good, draft: { ...good.draft, teamId: 200 } };
+  assert.equal(readLoadoutEvidence(badSide)?.draft, null);
+});
+
+test("purchase evidence is private, validated separately, and absent for missing timelines", () => {
+  const result = withPerks();
+  result.matches[0].timeline = { info: { frames: [
+    timelineFrame(5, 500, 500, 0, 0, [
+      { type: "ITEM_PURCHASED", participantId: 1, itemId: 969696, timestamp: 5 },
+    ]),
+  ] } };
+  result.matches[1].timeline = null;
+  result.matches[1].detail.info!.participants![0].item0 = 969696;
+  const rows = normalizeRiotMatches(result);
+  const played = readLoadoutEvidence(rows[0].loadout);
+  assert.equal(played?.quality.purchases, "complete");
+  assert.match(JSON.stringify(played.purchases), /969696/);
+  const damaged = readLoadoutEvidence({ ...played, purchases: [{}] });
+  assert.equal(damaged?.purchases, null);
+  assert.equal(damaged?.quality.purchases, "invalid");
+  assert.deepEqual(damaged?.runes, played.runes);
+  const missing = readLoadoutEvidence(rows[1].loadout);
+  assert.equal(missing?.purchases, null);
+  assert.equal(missing?.quality.purchases, "missing");
+  assert.doesNotMatch(JSON.stringify(buildRiotDashboard(result, rows)), /969696|loadout/);
+});
 
 test("maps Riot position names into the coaching role domain", () => {
   assert.equal(toRole("MIDDLE"), "MID");

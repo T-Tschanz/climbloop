@@ -1,4 +1,5 @@
 import { analyzeDashboard } from "./climb-analytics";
+import { normalizeLoadoutEvidence } from "./loadout-evidence";
 import type { DashboardViewModel } from "./dashboard-view";
 import type { RiotSyncResult, RiotSyncedMatch } from "./riot-api";
 import type {
@@ -52,6 +53,8 @@ export type StoredDeathEvidence = {
 };
 
 export type StoredRiotMatch = {
+  /** Legacy rows omit this. Read untrusted D1 JSON with readLoadoutEvidence. */
+  loadout?: unknown;
   record: MatchRecord;
   playedAtMs: number;
   role: Role;
@@ -468,6 +471,7 @@ function normalizeMatch(
   const patch = version.split(".").slice(0, 2).join(".");
 
   return {
+    loadout: normalizeLoadoutEvidence(participants, player.raw, player.role, timelineInfo?.frames),
     record: {
       id: synced.matchId,
       playedAt: new Date(playedAtMs).toISOString(),
