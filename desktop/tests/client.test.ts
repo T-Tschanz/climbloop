@@ -157,3 +157,15 @@ test('reader errors do not leak raw details or leave stale state', async () => {
   assert.equal(f.client.status, 'unavailable');
   assert.doesNotMatch(JSON.stringify(f.events), /private-fixture/);
 });
+
+test('a finished draft moves to loading and clears the choice instead of reporting a dodge', async () => {
+  const f = fake();
+  await f.client.connect(context);
+  assert.ok(f.current()?.ready);
+  const raw = payload();
+  raw.timer.phase = 'GAME_STARTING';
+  f.handler()({ uri: endpoint, eventType: 'Update', data: raw });
+  assert.equal(f.events.at(-1)?.type, 'loading');
+  assert.equal(f.client.status, 'waiting');
+  assert.equal(f.current(), null);
+});

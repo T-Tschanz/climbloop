@@ -24,6 +24,14 @@ Install the locked root dependencies once with `npm ci`. Desktop development use
 3. Select either page. Pick **No free page** and simulate both parts. You should see a rune failure alongside a verified simulated item set. Try a trade or expired timer to see both operations stopped.
 4. Select **Dodge** or **Unknown patch**. There should be no actionable selection. The renderer lets you inspect paused frames. The CLI exercises the actual chronological transitions.
 
+## Watch a live draft (read only)
+
+`npm --prefix desktop run watch` waits for the League client, follows champion select and prints lock counts, role, revision and readiness. It issues GET requests and event subscriptions only. Pass `-- --league "<folder>"` for another install. Projected drafts are recorded under the ignored `outputs/draft-sessions/` folder without player identities.
+
+- Before sending the lockfile password, `desktop/client/owner.ts` confirms that the port belongs to the lockfile process and that the process is `LeagueClient.exe` in the League folder with a valid Riot Games signature. Anything else is refused.
+- Certificate checking is off for these 127.0.0.1 requests only, because antivirus HTTPS scanning can replace the certificate. No antivirus change is needed.
+- One live Ranked Solo/Duo draft was followed on patch 16.24 (22 December 2026): ten locks gave ten revisions, the 30 second finalization timer agreed with the local clock within 5 ms, and the draft became ready on the last lock. No trade, role swap or real dodge occurred, so those remain unverified live. V01 also needs the endpoints noted on the Riot Developer Portal.
+
 ## Implementation boundaries
 
 - `lib/draft/session.ts` tracks revisions, session boundaries, confirmed choices and monotonic expiry. `desktop/client/index.ts` projects client-shaped events and reconciles a subscription with a fresh snapshot. It requires an injected verified reader. Only fake transports have been exercised.

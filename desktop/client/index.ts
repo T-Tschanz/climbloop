@@ -122,6 +122,12 @@ export class DraftClient {
     const epoch = this.epoch;
     let changes = 0;
     const publish = (raw: unknown, elapsed = 0) => {
+      // A completed draft passes through this phase before the session is deleted.
+      if (record(raw) && record(raw.timer) && raw.timer.phase === 'GAME_STARTING') {
+        this.status = 'waiting';
+        this.emit({ type: 'loading' });
+        return;
+      }
       const input = parseSession({ queue, map, patch }, raw);
       if (!input) {
         this.status = raw === null ? 'waiting' : 'unavailable';
