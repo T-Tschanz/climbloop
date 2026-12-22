@@ -15,6 +15,7 @@
     "db:generate": "drizzle-kit generate",
     "types:generate": "wrangler types .wrangler/worker-runtime.d.ts --config dist/server/wrangler.json --strict-vars=false",
     "typecheck": "npm run build && npm run types:generate && tsc --noEmit --incremental false",
+    "draft:next": "node --import tsx workflow/next.ts",
     "draft:replay": "npm --prefix desktop run replay",
     "draft:preview": "npm --prefix desktop run build",
     "draft:check": "npm --prefix desktop test && npm --prefix desktop run typecheck && npm --prefix desktop run lint && npm --prefix desktop run build"

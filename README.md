@@ -1,5 +1,7 @@
 # ClimbLoop
 
+An [offline draft replay](desktop/README.md) demonstrates champion-select analysis and simulated imports. Run `npm run draft:preview` after installing dependencies. This pilot uses synthetic data and is isolated from the hosted coach.
+
 ClimbLoop is a personal League of Legends ranked coach. It turns a player's recent Ranked Solo/Duo matches into a focused champion pool, role recommendation, personal matchup watchlist, and timeline-derived death review.
 
 The current private deployment is available at [climbloop-ranked-coach.tsquared014.chatgpt.site](https://climbloop-ranked-coach.tsquared014.chatgpt.site/). The live Riot analytics baseline was introduced in `faeb9ad`.

@@ -47,7 +47,7 @@ function card(c:Choice,index:number) {
   <span class="tree">${names[c.page.perks[0]]} · ${c.page.secondary===8200?'Sorcery':'Resolve'}</span>
   <span class="perks">${list(c.page.perks.slice(1))}</span>
   <span class="shards">${list(c.page.shards)}</span>
-  <span class="blocks">${c.blocks.map(b=>`<span class="block"><span>${b.label}</span><b>${list(b.items,b.label==='Core'?' → ':' + ')}</b></span>`).join('')}</span>
+  <span class="blocks">${c.blocks.map(b=>`<span class="block"><span>${b.label}</span><b>${list(b.items,b.label==='Core'?' → ':b.label==='First recall options'?' or ':' + ')}</b></span>`).join('')}</span>
   </label>`;
 }
 function refresh(){

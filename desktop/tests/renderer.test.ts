@@ -34,6 +34,7 @@ test('offline controls rerank only synthetic data, abstain and show partial resu
     const first=(name:string)=>options.innerHTML.includes('<strong>'+name+'</strong><input type="radio" name="choice" value="') &&
       options.innerHTML.indexOf(name)<options.innerHTML.indexOf('Alternative');
     assert.ok(first('Sustained damage'));
+    assert.match(options.innerHTML,/B\. F\. Sword or Long Sword/);
     assert.doesNotMatch(options.innerHTML,/adjusted/);
     get('apply').onclick();
     assert.match(get('feedback').textContent,/selection verified.*set verified/);

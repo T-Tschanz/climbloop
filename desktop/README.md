@@ -1,0 +1,40 @@
+# ClimbLoop draft replay
+
+The pilot models Jinx bottom in a synthetic Ranked Solo/Duo draft. The portable HTML contains the fixture catalog and simulation code. It operates offline, does not connect to League and cannot change an account. All item paths are examples for the fictional fixture-1 patch. Keep the preview out of the hosted production dashboard.
+
+## Run from the repository root
+
+Install the locked root dependencies once with `npm ci`. Desktop development uses that toolchain with a separate TypeScript configuration and build target.
+
+| Command | Result |
+| --- | --- |
+| `npm run draft:preview` | Build and then open `desktop/dist/ClimbLoop-Draft.html` locally in a modern browser. |
+| `npm run draft:replay` | Check the twelve expected session states. The reported p95 measures the whole in-memory sequence, excluding painting and imports. |
+| `npm run draft:check` | Run desktop tests, typecheck, lint and build. |
+| `npm test` and `npm run lint` | Check the web app, shared contracts, evidence and scoring. |
+| `python -B -m unittest discover -s analysis -p "test_*.py"` | Run offline analytics, fixture parity and leakage checks. |
+| `python -B -m analysis.draft.aggregate --example` | Recompute example page evidence, first-item counts and uncertainty. |
+| `python -B -m analysis.draft.evaluate --example` | Walk forward over a synthetic holdout, reporting coverage and calibration. |
+| `npm run draft:next` | List review gates and remaining eligible work from the checked-in progress log. |
+
+## Try the pilot
+
+1. At **Final lock**, compare sustained damage and survival. Switch to **Ezreal replaces Lulu** to see which choice changes when an ally provides less protection.
+2. Return to **Final lock** and enable **Test with synthetic win rates**. The fixture deliberately favors survival in dive drafts. The example statistics refer only to rune pages. The associated item blocks are authored alternatives. They do not imply that buying those items caused the results.
+3. Select either page. Pick **No free page** and simulate both parts. You should see a rune failure alongside a verified simulated item set. Try a trade or expired timer to see both operations stopped.
+4. Select **Dodge** or **Unknown patch**. There should be no actionable selection. The renderer lets you inspect paused frames. The CLI exercises the actual chronological transitions.
+
+## Implementation boundaries
+
+- `lib/draft/session.ts` tracks revisions, session boundaries, confirmed choices and monotonic expiry. `desktop/client/index.ts` projects client-shaped events and reconciles a subscription with a fresh snapshot. It requires an injected verified reader. Only fake transports have been exercised.
+- `desktop/import/guard.ts` is a synchronous in-memory simulator. It models per-operation readback, one-use confirmations, user edits, partial failure and time checks. Never attach a live transport to it. The two-second reserve is a test parameter.
+- `lib/riot-dashboard.ts` retains optional loadout evidence for newly synced matches in the existing private JSON column. Legacy games remain unknown. Browser projections and the seven-field analysis export stay unchanged.
+- `desktop/review/index.ts` compares a deliberate local match selection to the proposed and observed setup. This is a tested library function awaiting a desktop history screen.
+- `analysis/draft/` accepts only normalized rows. An authorized source adapter must map exact pages to candidate IDs and resolve first completed items. Run `python -B -m analysis.draft.example` for the input shape. Never treat fixtures as real games. The CLI withholds a distributable pack for unreviewed populations.
+- The companion has no installed Electron runtime, trusted live client transport, approved patch catalog or real population dataset. Before enabling those capabilities, record the relevant Riot review, verify timing and confirm readback and shop behavior in a controlled lobby. Keep live reranking and client writes disabled until the corresponding gates pass.
+
+## Coordinating the next batch
+
+`workflow/draft.json` describes the tasks and `workflow/progress.jsonl` records implementation evidence. The scheduler only proposes work. It never launches agents, accesses external systems or grants its own approvals. Pass the number of attempts already consumed in a batch as `npm run draft:next -- 2`. A coordinator assigns at most three non-overlapping tasks, reviews results, checks the combined tree and appends one JSON record per outcome. Use the same failure signature for a repeated failure. Stop a batch at eight attempts.
+
+A record contains `id`, `result` and non-empty `evidence`. Use `partial` while an acceptance condition is missing, `failed` for a failed attempt, `blocked` for an explicit stop and `accepted` for an independently checked story. A `reviewed` record is reserved for an externally documented manual decision. Any blocked story needs coordinator intervention. Never infer approval from passing tests or from the presence of a League installation.

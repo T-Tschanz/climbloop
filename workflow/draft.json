@@ -1,0 +1,413 @@
+{
+  "project": "ClimbLoop",
+  "branchName": "feature/draft-companion",
+  "baseCommit": "613da720d0b88fde89954be1f8ad985d1d0bb780",
+  "schemaVersion": 1,
+  "description": "Windows draft companion. Coordinator-managed Ralph planning backlog. The runner must enforce dependencies, file ownership and review holds before dispatch.",
+  "policy": {
+    "maxConcurrentWorkers": 3,
+    "maxAttemptsPerStory": 3,
+    "maxIterationsPerBatch": 8,
+    "coordinatorOwns": [
+      "backlog",
+      "progress log",
+      "shared contracts",
+      "integration checks"
+    ],
+    "stopOn": [
+      "Repeated identical failure twice",
+      "Missing rights or unknown policy for that operation",
+      "Cross-owner file change",
+      "Unexpected network or private data",
+      "Exhausted budget"
+    ],
+    "offlineByDefault": true,
+    "manualReviewIsNeverAutoPassed": true,
+    "allowExternalSideEffects": false
+  },
+  "gates": {
+    "root": [
+      "npm.cmd run lint",
+      "npm.cmd test",
+      "python -B -m unittest discover -s analysis -p \"test_*.py\""
+    ],
+    "desktopProposed": [
+      "npm.cmd --prefix desktop run lint",
+      "npm.cmd --prefix desktop run typecheck",
+      "npm.cmd --prefix desktop test",
+      "npm.cmd --prefix desktop run build"
+    ]
+  },
+  "userStories": [
+    {
+      "id": "F01",
+      "priority": 1,
+      "title": "Freeze the shared draft contracts",
+      "owner": "Lead",
+      "dependsOn": [],
+      "scope": "lib/draft/contracts.ts, tests/draft-contracts.test.ts, package.json",
+      "acceptanceCriteria": [
+        "Reuse Role, define versioned snapshot, catalog, pack, recommendation, apply request and result. Reject unknown versions and raw identity fields.",
+        "Register all draft tests with the explicit root runner or a tested discovery convention. A deliberately failing draft test fails the runner."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "F02",
+      "priority": 2,
+      "title": "Create deterministic draft replays",
+      "owner": "Lead",
+      "dependsOn": [
+        "F01"
+      ],
+      "scope": "tests/fixtures/draft/, tests/draft-fixtures.test.ts",
+      "acceptanceCriteria": [
+        "Synthetic sequence includes nine locks plus hover, ten locks, trade, role swap, duplicate, reconnect, dodge and next lobby. Include an anonymous ambiguous enemy role.",
+        "Golden outputs specify finalization, revision invalidation and expected abstentions. No client, keys or private IDs."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "C01",
+      "priority": 3,
+      "title": "Reduce session events to snapshots",
+      "owner": "Client",
+      "dependsOn": [
+        "F02"
+      ],
+      "scope": "lib/draft/session.ts, tests/draft-session.test.ts",
+      "acceptanceCriteria": [
+        "Only ten confirmed visible picks in finalization can become ready. Reconcile from a fresh snapshot after reconnect. Never infer hidden player identity.",
+        "Fake clock cases expire a stale generation even when both drafts contain identical champions. Timer ticks do not trigger rescoring."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "K01",
+      "priority": 4,
+      "title": "Build the pilot catalog and validator",
+      "owner": "Scoring",
+      "dependsOn": [
+        "F02"
+      ],
+      "scope": "lib/draft/catalog.ts, tests/fixtures/catalog/, tests/draft-catalog.test.ts",
+      "acceptanceCriteria": [
+        "Start with the illustrative Jinx bottom replay and two coherent candidate pages. Validate rune rows, shards, map, champion, item availability and patch compatibility.",
+        "Reject invalid choices. Isolate synthetic data from release builds. Unknown champion traits reduce coverage."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "E01",
+      "priority": 5,
+      "title": "Normalize optional draft and perk evidence",
+      "owner": "Evidence",
+      "dependsOn": [
+        "F02"
+      ],
+      "scope": "lib/riot-dashboard.ts, lib/loadout-evidence.ts, tests/riot-dashboard.test.ts",
+      "acceptanceCriteria": [
+        "Read both teams by champion ID and side, local role, actual page and quality flags before raw data is discarded. Keep legacy rows readable and reject corrupt optional fields independently.",
+        "Prove unchanged dashboard, browser cache and export projections using sentinel values. Keep normal sync call budget and 100-game retention."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "C02",
+      "priority": 6,
+      "title": "Implement the read-only desktop adapter",
+      "owner": "Client",
+      "dependsOn": [
+        "C01"
+      ],
+      "scope": "desktop/client/, desktop/replay/, desktop/tests/client*, desktop/package.json, desktop/tsconfig.json, tsconfig.json, .gitignore, eslint.config.mjs",
+      "acceptanceCriteria": [
+        "Isolate desktop dependencies and generated output from vinext, Cloudflare and root lint. Replay via CLI. Fake transport tests subscribe, resync, disconnect and surface unsupported queue.",
+        "Use a local allowlist and verified connection. No write capability, client secrets in logs or browser-accessible bridge."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "K02",
+      "priority": 7,
+      "title": "Score draft context and explain alternatives",
+      "owner": "Scoring",
+      "dependsOn": [
+        "K01"
+      ],
+      "scope": "lib/draft/composition.ts, lib/draft/recommend.ts, tests/draft-scoring.test.ts",
+      "acceptanceCriteria": [
+        "Score all ten champions by side, role uncertainty, allied peel and damage needs, opposing dive, sustain, durability and crowd control. Reorder slots without changing the answer.",
+        "Paired drafts differing by one ally or enemy change the expected reason or branch. Missing rates show as unavailable. Return baseline or abstain when unsupported."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "E02",
+      "priority": 8,
+      "title": "Reconstruct chronological item decisions",
+      "owner": "Evidence",
+      "dependsOn": [
+        "E01"
+      ],
+      "scope": "lib/purchase-history.ts, lib/loadout-evidence.ts, tests/purchase-history.test.ts",
+      "acceptanceCriteria": [
+        "Test purchases, sales, undos, recipe consumption, equal timestamps and missing events. Mark ambiguous paths unknown. Never infer order from final slots.",
+        "Any state used in retrospective comparisons predates the purchase. Future timeline changes leave earlier features unchanged."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "D01",
+      "priority": 9,
+      "title": "Demonstrate a full offline recommendation",
+      "owner": "Lead",
+      "dependsOn": [
+        "C02",
+        "K02"
+      ],
+      "scope": "desktop/replay/, desktop/tests/replay*",
+      "acceptanceCriteria": [
+        "One command replays an entire lobby, displays two distinct legal options and item blocks for the pilot fixture, then invalidates the old choice after a swap.",
+        "Assert zero network calls and zero writes. Include stale patch, missing player role and unsupported champion. Record test evidence and timing separately from UI latency."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "V01",
+      "priority": 10,
+      "title": "Verify the read-only client flow",
+      "owner": "Lead",
+      "dependsOn": [
+        "D01"
+      ],
+      "scope": "review notes only",
+      "acceptanceCriteria": [
+        "Document the endpoints and intended feature in the Developer Portal review process. Confirm the authorized read scope and use an appropriate visible ten-pick draft.",
+        "Record sanitized client version, queue, lock semantics, trade behavior and clock reliability. Incomplete visibility leaves live readiness unverified."
+      ],
+      "manualGate": "readReview"
+    },
+    {
+      "id": "K04",
+      "priority": 11,
+      "title": "Prepare a real patch-compatible pilot catalog",
+      "owner": "Scoring",
+      "dependsOn": [
+        "K02"
+      ],
+      "scope": "lib/draft/catalog-build/, tests/draft-live-catalog.test.ts",
+      "acceptanceCriteria": [
+        "Resolve game build, static-data release and displayed patch through an explicit version map. Check actual champion, role, runes and item IDs for the pilot and reviewed alternatives.",
+        "Document data source, usage rights, patch, reviewed champion coverage and expiry. Use local import of the reviewed artifact. Disable application for unknown versions."
+      ],
+      "manualGate": "catalogReview"
+    },
+    {
+      "id": "E03",
+      "priority": 12,
+      "title": "Define and exercise the population importer",
+      "owner": "Evidence",
+      "dependsOn": [
+        "E02"
+      ],
+      "scope": "analysis/draft/ingest.py, analysis/test_draft_ingest.py",
+      "acceptanceCriteria": [
+        "Run on synthetic or authorized offline fixtures. Enforce queue, patch, timestamps, deduplication by match and slot, source provenance and missing-rank handling.",
+        "Keep identities and raw payloads out of distribution. Exclude demo rows from real training. Produce coverage by champion, role, patch and decision."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "E04",
+      "priority": 13,
+      "title": "Produce a versioned aggregate pack",
+      "owner": "Evidence",
+      "dependsOn": [
+        "E03",
+        "K01"
+      ],
+      "scope": "analysis/draft/aggregate.py, analysis/test_draft_aggregate.py, tests/fixtures/packs/",
+      "acceptanceCriteria": [
+        "Fit a champion-role prior and partially pooled context estimates on earlier completed games. Keep full-page and first-item evidence separate. Report counts, uncertainty and fallback reason.",
+        "Python golden fixtures include sparse, zero-win and unavailable cases. Changing future outcomes cannot change earlier packs."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "K03",
+      "priority": 14,
+      "title": "Integrate aggregate evidence into local scoring",
+      "owner": "Scoring",
+      "dependsOn": [
+        "E04",
+        "K02"
+      ],
+      "scope": "lib/draft/pack.ts, lib/draft/rank.ts, tests/draft-pack.test.ts",
+      "acceptanceCriteria": [
+        "Match Python golden cases and load packs from validated local storage. Exclude demo, incompatible, malformed or stale data in live mode.",
+        "Explain any ranking change with sample, scope and reason. Missing or weak evidence uses a clearly labeled baseline. Do not multiply rune and item rates."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "E05",
+      "priority": 15,
+      "title": "Evaluate prior vs composition with walk-forward splits",
+      "owner": "Evidence",
+      "dependsOn": [
+        "E04"
+      ],
+      "scope": "analysis/draft/evaluate.py, analysis/test_draft_evaluate.py",
+      "acceptanceCriteria": [
+        "Keep each match in one fold. Use only data available at the prediction cut. Compare Brier score, log loss, calibration, coverage and abstention by patch against an observed-choice baseline.",
+        "Synthetic tests prove no leakage and validate metric arithmetic. Record thresholds and deployment rule before evaluating the final holdout."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "V02",
+      "priority": 16,
+      "title": "Review population evidence for release",
+      "owner": "Lead",
+      "dependsOn": [
+        "E05",
+        "K03"
+      ],
+      "scope": "review notes and local pack manifest",
+      "acceptanceCriteria": [
+        "Confirm actual data rights, completeness, patch compatibility and holdout performance on real games. Review coverage for pilot champion and role and verify the pack origin.",
+        "Record pass, inconclusive or fail. Only a pass enables evidence-based reranking. An inconclusive review preserves baseline previews."
+      ],
+      "manualGate": "populationReview"
+    },
+    {
+      "id": "U01",
+      "priority": 17,
+      "title": "Show choices in an isolated Windows shell",
+      "owner": "Desktop",
+      "dependsOn": [
+        "D01"
+      ],
+      "scope": "desktop/main/, desktop/preload/, desktop/renderer/, desktop/package.json, desktop/tests/ui*",
+      "acceptanceCriteria": [
+        "Use a local renderer with narrow typed IPC. Show countdown, draft, two preview options when supported, reason, counts, differences, fallback and disabled state.",
+        "No secrets, raw network methods or arbitrary payload writes exposed. Measure event-to-render p95 over 100 warm replays. Target below 500 ms."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "I01",
+      "priority": 18,
+      "title": "Implement revision and time checks on a fake client",
+      "owner": "Import",
+      "dependsOn": [
+        "D01"
+      ],
+      "scope": "desktop/import/guard.ts, desktop/tests/guard*",
+      "acceptanceCriteria": [
+        "Bind a one-use confirmation to account context, session generation, revision, pack version and choice. Freshly read draft and time before each mutation.",
+        "Disable on late trade, missing time, clock expiry, manual edit, disconnect or repeated click. Fake transport records no stale mutations."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "I02",
+      "priority": 19,
+      "title": "Apply and verify a dedicated rune page in simulation",
+      "owner": "Import",
+      "dependsOn": [
+        "I01"
+      ],
+      "scope": "desktop/import/runes.ts, desktop/tests/runes*",
+      "acceptanceCriteria": [
+        "Use only a verified owned page or a free slot. Read back exact runes and active page. Never delete a page to create space.",
+        "Cover full pages, renamed or edited pages, external selection change, failure between update and activation and ambiguous timeout."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "I03",
+      "priority": 20,
+      "title": "Merge and verify the item bundle in simulation",
+      "owner": "Import",
+      "dependsOn": [
+        "I01"
+      ],
+      "scope": "desktop/import/items.ts, desktop/tests/items*",
+      "acceptanceCriteria": [
+        "Merge one stable owned item-set ID into the latest bundle. Preserve other sets and metadata. Abort on detected changes.",
+        "Test concurrent edits, unknown fields, busy client, timeout and readback mismatch. Duplicate requests cannot duplicate sets."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "I04",
+      "priority": 21,
+      "title": "Connect preview and confirmation to simulated imports",
+      "owner": "Lead",
+      "dependsOn": [
+        "U01",
+        "I02",
+        "I03",
+        "K03"
+      ],
+      "scope": "desktop/main/, desktop/preload/, desktop/renderer/, desktop/tests/integration*",
+      "acceptanceCriteria": [
+        "Resolve the choice from a trusted in-memory recommendation. Support runes only, items only and both. Prioritize runes and report each result independently.",
+        "Test partial success, readback failure, stale response and kill switch. Run full integration gates. Production write transport stays disabled."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "V03",
+      "priority": 22,
+      "title": "Check live import readiness",
+      "owner": "Lead",
+      "dependsOn": [
+        "I04",
+        "V01",
+        "K04"
+      ],
+      "scope": "desktop/client/approved-writes.ts, controlled test record",
+      "acceptanceCriteria": [
+        "Confirm scope of Riot review, local operator authorization, patch-legal catalog and a controlled non-ranked test. Confirm which write endpoints work and when the shop refreshes.",
+        "Verify active runes and custom set in the same game, preservation of existing content and disabled fallback. Keep any unverified capability off. Require separate signoff for ranked use."
+      ],
+      "manualGate": "writeReview"
+    },
+    {
+      "id": "P01",
+      "priority": 23,
+      "title": "Compare the chosen setup with the completed match",
+      "owner": "Lead",
+      "dependsOn": [
+        "E02",
+        "I04"
+      ],
+      "scope": "desktop/review/, desktop/tests/review*",
+      "acceptanceCriteria": [
+        "Use a user-controlled local review import or trusted account-bound data source. Correlate only an unambiguous completed match to a local recommendation and distinguish proposed, applied and actually played.",
+        "Unmatched games stay unknown. Show coverage, early deaths and lane outcomes with sample sizes. No automatic personal reweighting or causal claims."
+      ],
+      "manualGate": null
+    },
+    {
+      "id": "R01",
+      "priority": 24,
+      "title": "Decide pilot release and rollback",
+      "owner": "Lead",
+      "dependsOn": [
+        "V03",
+        "P01",
+        "V02"
+      ],
+      "scope": "release checklist",
+      "acceptanceCriteria": [
+        "Check all gates on the candidate revision and explicitly approve or reject the ranked pilot per capability. Verify kill switch and preview-only fallback on incompatible updates.",
+        "Document the exact tested build, pack, queue, limitations and recovery steps. No automated publication, deployment or ranked interaction."
+      ],
+      "manualGate": "releaseReview"
+    }
+  ]
+}
