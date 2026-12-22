@@ -32,6 +32,17 @@ Install the locked root dependencies once with `npm ci`. Desktop development use
 - Certificate checking is off for these 127.0.0.1 requests only, because antivirus HTTPS scanning can replace the certificate. No antivirus change is needed.
 - One live Ranked Solo/Duo draft was followed on patch 16.24 (22 December 2026): ten locks gave ten revisions, the 30 second finalization timer agreed with the local clock within 5 ms, and the draft became ready on the last lock. No trade, role swap or real dodge occurred, so those remain unverified live. V01 also needs the endpoints noted on the Riot Developer Portal.
 
+## Live draft window (read only)
+
+Double-click `desktop/companion/ClimbLoop-Draft.cmd`, or run `npm run draft:companion`. Add `-- --demo` to play an invented draft without League. It opens an Edge app window with both teams, your team's roles, bans, whose turn it is, the timer, trades and your own role changes. Closing the window stops the program.
+
+- `companion/follow.ts` wraps the same `DraftClient` that `watch` uses and adds no League requests. It records to `outputs/draft-sessions/` as `watch` does, so only one of them needs to run.
+- `companion/view.ts` chooses what the window may show. Player names, hovers and enemy roles are left out.
+- `companion/server.ts` serves the window on 127.0.0.1 behind a random key. It has no route that changes anything. Edge keeps a separate profile in `outputs/companion-window/`.
+- Champion names and portraits come from Riot's public Data Dragon site.
+- The runes and items panel is a placeholder. Recommendations and imports are not connected.
+- Bans, turns, trades and role changes have only been checked with invented data, not in a live draft.
+
 ## Implementation boundaries
 
 - `lib/draft/session.ts` tracks revisions, session boundaries, confirmed choices and monotonic expiry. `desktop/client/index.ts` projects client-shaped events and reconciles a subscription with a fresh snapshot. It requires an injected verified reader. Only fake transports have been exercised.

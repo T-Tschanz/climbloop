@@ -1,0 +1,62 @@
+import type { DraftSnapshot } from '../../lib/draft/contracts';
+import type { Role } from '../../lib/types';
+
+export type Turn = 'pick' | 'ban' | null;
+export type Seat = { slot: number; championId: number; role: Role | null; you: boolean; turn: Turn };
+export type Stage = 'planning' | 'bans' | 'picks' | 'final';
+export type DraftView = {
+  stage: Stage; patch: string; ready: boolean; remainingMs: number | null;
+  allies: Seat[]; enemies: Seat[]; bans: { allies: number[]; enemies: number[] };
+};
+export type Change =
+  | { kind: 'trade'; team: 'allies' | 'enemies'; slots: number[] }
+  | { kind: 'role'; role: Role };
+export type Status = 'league' | 'idle' | 'draft' | 'ended' | 'loading' | 'unsupported' | 'problem';
+export type View = { version: 1; simulated: boolean; status: Status; detail: string; draft: DraftView | null; change: Change | null };
+
+const ROLES: Record<string, Role> = { top: 'TOP', jungle: 'JUNGLE', middle: 'MID', bottom: 'BOTTOM', utility: 'SUPPORT' };
+
+function list(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? value.filter(v => v !== null && typeof v === 'object') : [];
+}
+
+/** Adds display details to a validated snapshot. Fields are picked by allowlist, so player
+ * identities, hovers and any opponent position stay out of the window. */
+export function draftView(raw: unknown, snapshot: DraftSnapshot): DraftView {
+  const session = (raw ?? {}) as Record<string, unknown>;
+  const actions = Array.isArray(session.actions) ? session.actions.flatMap(list) : [];
+  const roles = new Map(list(session.myTeam).map(m => [m.cellId, ROLES[String(m.assignedPosition).toLowerCase()] ?? null]));
+  const active = actions.filter(a => a.isInProgress === true && a.completed !== true);
+  const turn = (slot: number): Turn => {
+    const type = active.find(a => a.actorCellId === slot)?.type;
+    return type === 'pick' || type === 'ban' ? type : null;
+  };
+  const seats = (team: DraftSnapshot['allies'], allied: boolean): Seat[] => team.map(({ slot, championId }) => ({
+    slot, championId, role: allied ? roles.get(slot) ?? null : null, you: slot === snapshot.localSlot, turn: turn(slot),
+  }));
+  const bans = (team: DraftSnapshot['allies']) => actions
+    .filter(a => a.type === 'ban' && a.completed === true && team.some(p => p.slot === a.actorCellId))
+    .map(a => a.championId).filter((id): id is number => Number.isSafeInteger(id) && Number(id) > 0);
+  const planning = (session.timer as { phase?: unknown } | undefined)?.phase === 'PLANNING';
+  const picking = active.some(a => a.type === 'pick') || actions.some(a => a.type === 'pick' && a.completed === true);
+  return {
+    stage: snapshot.phase === 'finalization' ? 'final' : planning ? 'planning' : picking ? 'picks' : 'bans',
+    patch: snapshot.patch, ready: snapshot.ready, remainingMs: snapshot.remainingMs,
+    allies: seats(snapshot.allies, true), enemies: seats(snapshot.enemies, false),
+    bans: { allies: bans(snapshot.allies), enemies: bans(snapshot.enemies) },
+  };
+}
+
+/** A trade moves an already locked champion to another seat. Only the player's own role
+ * change is reported, because a pick order swap can look the same on other seats. */
+export function changeBetween(before: DraftView, after: DraftView): Change | null {
+  for (const team of ['allies', 'enemies'] as const) {
+    const held = new Map(before[team].map(s => [s.slot, s.championId]));
+    const slots = after[team].filter(s => s.championId > 0 && (held.get(s.slot) ?? 0) > 0 && held.get(s.slot) !== s.championId)
+      .map(s => s.slot);
+    if (slots.length) return { kind: 'trade', team, slots };
+  }
+  const role = after.allies.find(s => s.you)?.role;
+  const previous = before.allies.find(s => s.you)?.role;
+  return role && previous && role !== previous ? { kind: 'role', role } : null;
+}

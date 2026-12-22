@@ -18,6 +18,7 @@
     "draft:next": "node --import tsx workflow/next.ts",
     "draft:replay": "npm --prefix desktop run replay",
     "draft:preview": "npm --prefix desktop run build",
+    "draft:companion": "npm --prefix desktop run companion --",
     "draft:check": "npm --prefix desktop test && npm --prefix desktop run typecheck && npm --prefix desktop run lint && npm --prefix desktop run build"
   },
   "dependencies": {

@@ -6,7 +6,8 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "replay": "node --import tsx replay/cli.ts",
     "watch": "node --import tsx client/watch.ts",
-    "lint": "eslint client replay tests renderer import review build.mjs --no-error-on-unmatched-pattern",
+    "companion": "node --import tsx companion/main.ts",
+    "lint": "eslint client companion replay tests renderer import review build.mjs --no-error-on-unmatched-pattern",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "node build.mjs"
   }
