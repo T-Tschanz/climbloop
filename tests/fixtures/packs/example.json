@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "source": "fixture",
+  "patch": "fixture-1",
+  "championId": 222,
+  "role": "BOTTOM",
+  "cutoff": 1800000000000,
+  "priorStrength": 20,
+  "baseline": { "wins": 200, "games": 400 },
+  "rows": [
+    { "candidateId": "sustained", "context": "all", "counts": { "wins": 100, "games": 200 } },
+    { "candidateId": "survival", "context": "all", "counts": { "wins": 100, "games": 200 } },
+    { "candidateId": "sustained", "context": "dive", "counts": { "wins": 35, "games": 100 } },
+    { "candidateId": "survival", "context": "dive", "counts": { "wins": 65, "games": 100 } }
+  ]
+}
