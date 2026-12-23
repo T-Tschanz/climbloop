@@ -27,7 +27,9 @@ function openWindow(address: string) {
     join(r, 'Google', 'Chrome', 'Application', 'chrome.exe')]).find(existsSync);
   if (!browser) return false;
   const child = spawn(browser, ['--app=' + address, '--user-data-dir=' + join(outputs, 'companion-window'),
-    '--window-size=620,860', '--no-first-run', '--no-default-browser-check', '--disable-background-mode'],
+    '--window-size=620,860', '--no-first-run', '--no-default-browser-check', '--disable-background-mode',
+    // Edge otherwise signs in with the Windows account and syncs extensions, which open their own pages.
+    '--disable-extensions', '--disable-sync', '--disable-features=msImplicitSignin'],
   { detached: true, stdio: 'ignore' });
   child.on('error', () => console.log('Could not open the window. Open this address instead: ' + address));
   child.unref();
