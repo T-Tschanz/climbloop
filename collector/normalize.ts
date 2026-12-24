@@ -75,7 +75,7 @@ export function completedItems(itemJson: unknown): Set<number> {
 /** lib/purchase-history.ts rejects a whole history when any item appears without a purchase.
  * Rune-granted items do that, which would drop players according to their runes. Only purchases
  * and undos matter here, so ignore the other transitions. */
-function purchases(timeline: unknown, slot: number): { itemId: number; timestamp: number }[] {
+export function purchases(timeline: unknown, slot: number): { itemId: number; timestamp: number }[] {
   const events = list(record(record(timeline).info).frames).flatMap(frame => list(frame.events))
     .filter(event => event.participantId === slot)
     .sort((a, b) => Number(a.timestamp) - Number(b.timestamp));

@@ -46,6 +46,21 @@ python analysis/analyze.py "C:/path/to/climbloop-riot-analysis.json"
 
 Exports omit account and match identifiers, but timestamps, selected filters, reference-cohort counts and performance evidence can still be personal. Review before sharing. Older device caches lack explorer rows; sync again to populate them. The current scope is exploratory analysis; a recommendation backtest with strictly chronological evaluation remains future work.
 
+## Game review
+
+`npm run review` downloads your last 30 Ranked Solo/Duo games and writes one local page that reviews each of them. On Windows, `postgame\ClimbLoop-Review.cmd` does the same and opens the page. Add your Riot ID to `.env.local` next to `RIOT_API_KEY`:
+
+```dotenv
+CLIMBLOOP_RIOT_ID="Name#TAG"
+```
+
+Each game shows up to three things to look at first, what went well, the team and lane gold leads, your deaths with the objectives around them, your build, and how the game compares with your usual. `--games 50` reads more games, `--platform euw1` changes the server, and `--demo` shows invented games without a key.
+
+- Usual is the middle half of your other games on that champion and role when there are eight, otherwise in that role when there are five. Below that the page says there are too few.
+- Findings are fixed rules over recorded events. They show what happened around a loss, not what caused it. The thresholds in `postgame/assess.ts` are hand-picked.
+- Only your own games are used. The collected population statistics are not.
+- Output stays in the ignored `outputs/postgame/` folder. It holds your Riot ID and match IDs, but no PUUID, no key and no other player's name. Games are downloaded once.
+
 ## Real champion statistics
 
 `npm run stats:collect` samples ranked players and saves every slot of their recent Ranked Solo/Duo games. It defaults to 5,000 new matches from NA, Emerald and Diamond, over the last 14 days. It reads `RIOT_API_KEY` from `.env.local` and stays inside Riot's rate limit, so with timelines a run collects at most about 50 matches every two minutes. Stop it with Ctrl+C at any time and run it again to add more.
@@ -217,6 +232,7 @@ Development keys are for prototypes, not public production traffic. Register the
 - `lib/riot-dashboard.ts` — Match-V5/timeline normalization and view-model construction
 - `lib/climb-analytics.ts` — confidence, threat, and death-pattern scoring
 - `lib/dashboard-view.ts` — browser-safe response types
+- `postgame/` — local review page for single games
 - `tests/` — deterministic analytics and rendered-output checks
 
 ## Useful commands

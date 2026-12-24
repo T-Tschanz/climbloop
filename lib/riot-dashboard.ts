@@ -394,7 +394,7 @@ export function buildRiotDashboard(
   };
 }
 
-function normalizeMatch(
+export function normalizeMatch(
   synced: RiotSyncedMatch,
   playerPuuid: string,
 ): StoredRiotMatch | null {

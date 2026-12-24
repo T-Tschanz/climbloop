@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { assess, compare, eventFindings, patterns, worstSwing } from "../postgame/assess";
+import { DEMO_PUUID, demoGame, demoGames, type DemoPlan } from "../postgame/demo";
+import { readGame, type Game } from "../postgame/game";
+import { build } from "../postgame/names";
+import { reviewPage, view } from "../postgame/page";
+import { GameStore } from "../postgame/store";
+import { parseRiotId, sync } from "../postgame/sync";
+
+function game(plan: Partial<DemoPlan> = {}): Game {
+  const { id, detail, timeline } = demoGame({ index: 0, won: true, team: () => 0, ...plan });
+  return readGame(id, detail, timeline, DEMO_PUUID)!;
+}
+
+test("a game keeps leads, deaths and the objective that followed, without identities", () => {
+  const { id, detail, timeline } = demoGames()[0];
+  const read = readGame(id, detail, timeline, DEMO_PUUID)!;
+  assert.equal(read.metrics.gold10, 420);
+  assert.equal(read.curve.find(p => Math.round(p.at / 60_000) === 20)?.team, 4300);
+  assert.equal(read.deaths.length, 4);
+  assert.deepEqual(read.deaths.map(d => d.objective?.name ?? null), [null, "Dragon", "Baron", "Elder Dragon"]);
+  assert.equal(read.deaths[0].kind, "gank");
+  assert.equal(read.keystone, 8112);
+  assert.doesNotMatch(JSON.stringify(read), /demo-player|other-|puuid/);
+});
+
+test("leads are from the player's side when they play red", () => {
+  const { id, detail, timeline } = demoGame({ index: 0, won: false, team: m => m * 100, laneGold: 300 });
+  const red = readGame(id, detail, timeline, "other-7")!;
+  assert.equal(red.metrics.gold10, -300);
+  assert.equal(red.curve.at(-1)!.team, -3000);
+});
+
+test("a missing timeline stays unknown", () => {
+  const { id, detail } = demoGame({ index: 0, won: true, team: () => 0, deaths: [{ at: 300_000 }] });
+  const read = readGame(id, detail, null, DEMO_PUUID)!;
+  assert.equal(read.metrics.gold10, null);
+  assert.equal(read.metrics.earlyDeaths, null);
+  assert.equal(read.metrics.deaths, 1);
+  assert.deepEqual(eventFindings(read), []);
+  assert.deepEqual(patterns([read, read, read]), []);
+});
+
+test("a game is compared with other games only, and needs enough of them", () => {
+  const others = [1, 2, 3, 4, 5].map(index => game({ index, cs: 6 + index / 10 }));
+  const target = game({ index: 0, cs: 9 });
+  assert.equal(compare(target, [target, ...others.slice(1)]).basis, null);
+  const result = compare(target, [target, ...others]);
+  assert.equal(result.basis, "role");
+  const cs = result.metrics.find(metric => metric.key === "csPerMinute")!;
+  assert.deepEqual([cs.usual!.games, cs.usual!.mid, cs.verdict], [5, 6.3, "better"]);
+  // Other roles never count.
+  assert.equal(compare(game({ position: "TOP" }), others).games, 0);
+});
+
+test("a gap too small to notice is usual even outside a narrow range", () => {
+  const others = [1, 2, 3, 4, 5].map(index => game({ index, cs: 7 }));
+  const verdict = (cs: number) => compare(game({ cs }), others).metrics.find(metric => metric.key === "csPerMinute")!.verdict;
+  assert.deepEqual([verdict(7.2), verdict(7.6), verdict(6.4)], ["usual", "better", "worse"]);
+});
+
+test("fewer deaths count as better", () => {
+  const others = [1, 2, 3, 4, 5].map(index => game({ index, deaths: [{ at: 1_200_000 }, { at: 1_300_000 }] }));
+  const verdict = (target: Game) => compare(target, others).metrics.find(metric => metric.key === "deaths")!.verdict;
+  assert.equal(verdict(game()), "better");
+  assert.equal(verdict(game({ deaths: [1, 2, 3].map(n => ({ at: 1_200_000 + n * 60_000 })) })), "worse");
+});
+
+test("champion games are used once there are eight", () => {
+  const ahri = Array.from({ length: 8 }, (_, i) => game({ index: i + 1 }));
+  const other = game({ index: 20, champion: "Orianna" });
+  assert.deepEqual([compare(game(), [...ahri, other]).basis, compare(game(), [...ahri, other]).games], ["champion", 8]);
+  assert.deepEqual([compare(game(), [...ahri.slice(1), other]).basis, compare(game(), [...ahri.slice(1), other]).games], ["role", 8]);
+});
+
+test("a thrown lead names the peak and the worst three minutes", () => {
+  const [first] = demoGames();
+  const read = readGame(first.id, first.detail, first.timeline, DEMO_PUUID)!;
+  assert.equal(worstSwing(read)!.change, -3150);
+  const found = eventFindings(read);
+  assert.ok(found.some(f => f.code === "lead" && f.title.includes("4.3k") && f.detail.includes("20:00")));
+  assert.ok(!found.some(f => f.code === "swing"));
+  assert.match(found.find(f => f.code === "objective")!.title, /Baron 43 seconds/);
+  assert.equal(assess(read, [read]).improve.length, 3);
+});
+
+test("patterns need three games and count wins on both sides", () => {
+  const early = { deaths: [{ at: 200_000 }, { at: 400_000 }] };
+  const games = [game({ index: 1, ...early }), game({ index: 2, won: false, ...early }), game({ index: 3 })];
+  assert.deepEqual(patterns(games), []);
+  const [pattern] = patterns([...games, game({ index: 4, won: false, ...early })]);
+  assert.deepEqual(pattern, { code: "early", games: 3, wins: 1, of: 4, restGames: 1, restWins: 1 });
+});
+
+test("the build lists each boot and finished item once, only for a known patch", () => {
+  const read = game();
+  assert.deepEqual(build(read), []);
+  const names = { items: { 6655: "Luden's", 3020: "Shoes" }, runes: {}, listed: new Set([6655, 3020]) };
+  assert.deepEqual(build({ ...read, bought: [...read.bought, ...read.bought] }, names).map(item => item.name), ["Luden's", "Shoes"]);
+});
+
+test("names cannot break out of the page", () => {
+  const read = { ...game(), champion: "</script><script>alert(1)</script>$&" };
+  const html = reviewPage([read], new Map(), { label: "</script>" });
+  assert.equal(html.match(/<script/g)!.length, 2);
+  const json = /id="data">(.*)<\/script>\n/.exec(html)![1];
+  assert.equal(JSON.parse(json).games[0].champion, read.champion);
+  assert.equal(view([read], new Map()).games.length, 1);
+});
+
+test("sync downloads each game once and never stores the account", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "climbloop-review-"));
+  try {
+    const all = demoGames().slice(0, 3);
+    const asked: string[] = [];
+    const client = { async get(host: string, path: string): Promise<unknown> {
+      asked.push(path);
+      assert.equal(host, "americas");
+      if (path.includes("/accounts/")) return { puuid: DEMO_PUUID };
+      if (path.includes("/ids?")) return all.map(g => g.id).concat("GONE");
+      const found = all.find(g => path.includes(g.id));
+      return found ? path.endsWith("/timeline") ? found.timeline : found.detail : null;
+    } };
+    const options = { riotId: "Some Name#NA1", platform: "na1" as const, count: 20 };
+    assert.equal(await sync(options, { client, store: new GameStore(folder) }), 3);
+    assert.match(asked[0], /Some%20Name\/NA1$/);
+    asked.length = 0;
+    const again = new GameStore(folder);
+    assert.equal(await sync(options, { client, store: again }), 0);
+    assert.equal(asked.length, 3); // account, list, and the match Riot did not have
+    assert.equal(again.games().length, 3);
+    assert.doesNotMatch(JSON.stringify(again), /demo-player/);
+  } finally { rmSync(folder, { recursive: true }); }
+});
+
+test("Riot IDs need a name and a tag", () => {
+  assert.deepEqual(parseRiotId(" A B # NA1 "), { name: "A B", tag: "NA1" });
+  for (const bad of ["Name", "#NA1", "a#b#c"]) assert.throws(() => parseRiotId(bad));
+});
