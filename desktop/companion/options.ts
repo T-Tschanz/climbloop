@@ -1,6 +1,15 @@
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Role } from '../../lib/types';
 import type { Advice, Choice, DraftView } from './view';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+/** Written by the collector, which always marks it unreviewed. The statistics folder sits beside this one. */
+export const COLLECTED = join(root, '..', 'ClimbLoop-stats', 'outputs', 'population', 'na1-diamond-emerald', 'options.json');
+/** The copy Tyler approved. Rebuilding the collected file leaves it alone. */
+export const APPROVED = join(root, 'outputs', 'approved-options.json');
 
 type Group = { championId: number; role: Role; games: number; choices: Choice[] };
 export type Options = { reviewed: boolean; patch: string; matches: number; groups: Group[] };
@@ -39,7 +48,15 @@ export function parseOptions(value: unknown): Options {
   };
 }
 
-export async function loadOptions(path: string): Promise<Options | null> {
+/** Marks a copy as reviewed. The collected file itself is never changed. */
+export function approve(value: unknown) {
+  const file = { ...record(value), status: 'reviewed' };
+  const options = parseOptions(file);
+  if (!options.groups.length) throw new Error('The options file has nothing to approve');
+  return { file, options };
+}
+
+export async function loadOptions(path = existsSync(APPROVED) ? APPROVED : COLLECTED): Promise<Options | null> {
   const text = await readFile(path, 'utf8').catch(() => null);
   return text === null ? null : parseOptions(JSON.parse(text));
 }

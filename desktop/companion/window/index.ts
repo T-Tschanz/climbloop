@@ -112,7 +112,7 @@ function adviceNote(advice: Advice): string {
     case 'patch': return `The options are for patch ${advice.patch}, so they are hidden in this draft.`;
     case 'waiting': return 'Options appear here once you lock in a champion.';
     case 'none': return `Too few games with ${nameOf(advice.championId)} ${ROLE[advice.role].toLowerCase()} to show options.`;
-    case 'ready': return `${nameOf(advice.championId)} ${ROLE[advice.role].toLowerCase()}, ${advice.games} real games on patch ${advice.patch}. Most used first.` +
+    case 'ready': return `${nameOf(advice.championId)} ${ROLE[advice.role].toLowerCase()}, ${advice.games} games on patch ${advice.patch}. Most used first.` +
       (advice.reviewed ? '' : ' Not approved yet.');
   }
 }

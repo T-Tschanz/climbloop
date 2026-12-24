@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DemoSource, demoSteps } from '../companion/demo';
 import { Companion } from '../companion/follow';
-import { adviceFor, parseOptions } from '../companion/options';
+import { adviceFor, approve, parseOptions } from '../companion/options';
 import type { DraftView } from '../companion/view';
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 5));
@@ -37,6 +37,16 @@ test('reviewed options show only on their own patch', () => {
   const options = parseOptions(file('reviewed'));
   assert.equal(adviceFor(options, draft(), false).state, 'ready');
   assert.deepEqual(adviceFor(options, draft('16.25'), false), { state: 'patch', patch: '16.24' });
+});
+
+test('approving marks a copy, leaves the collected file alone and refuses empty files', () => {
+  const collected = file();
+  const { file: saved, options } = approve(collected);
+  assert.equal(collected.status, 'unreviewed');
+  assert.ok(options.reviewed);
+  const advice = adviceFor(parseOptions(JSON.parse(JSON.stringify(saved))), draft(), false);
+  assert.ok(advice.state === 'ready' && advice.reviewed);
+  assert.throws(() => approve({ ...file(), groups: [] }), /nothing to approve/);
 });
 
 test('drops malformed options and refuses unknown files', () => {

@@ -16,8 +16,7 @@ import { serve } from './server';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const { values } = parseArgs({ options: {
   league: { type: 'string', default: 'C:\\Riot Games\\League of Legends' },
-  // The statistics folder sits beside this one.
-  options: { type: 'string', default: join(root, '..', 'ClimbLoop-stats', 'outputs', 'population', 'na1-diamond-emerald', 'options.json') },
+  options: { type: 'string' },
   demo: { type: 'boolean', default: false },
   'no-window': { type: 'boolean', default: false },
 } });
