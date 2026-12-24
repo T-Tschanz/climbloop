@@ -12,7 +12,18 @@ export type Change =
   | { kind: 'trade'; team: 'allies' | 'enemies'; slots: number[] }
   | { kind: 'role'; role: Role };
 export type Status = 'league' | 'idle' | 'draft' | 'ended' | 'loading' | 'unsupported' | 'problem';
-export type View = { version: 1; simulated: boolean; status: Status; detail: string; draft: DraftView | null; change: Change | null };
+export type Choice = {
+  primary: number; secondary: number; perks: number[]; shards: number[];
+  games: number; // Games with this keystone. Only pageGames used this exact page.
+  pageGames: number;
+  firstItems: { item: number; games: number }[];
+};
+export type Advice =
+  | { state: 'off' | 'missing' | 'waiting' }
+  | { state: 'patch'; patch: string }
+  | { state: 'none'; championId: number; role: Role }
+  | { state: 'ready'; championId: number; role: Role; reviewed: boolean; patch: string; games: number; choices: Choice[] };
+export type View = { version: 1; simulated: boolean; status: Status; detail: string; draft: DraftView | null; change: Change | null; advice: Advice };
 
 const ROLES: Record<string, Role> = { top: 'TOP', jungle: 'JUNGLE', middle: 'MID', bottom: 'BOTTOM', utility: 'SUPPORT' };
 

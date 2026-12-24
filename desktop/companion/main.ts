@@ -7,17 +7,21 @@ import { parseArgs } from 'node:util';
 import { assertPublicV1 } from '../../lib/draft/contracts';
 import { LocalClient, parseLock } from '../client/local';
 import { verifyLeague } from '../client/owner';
-import { loadChampions, type Champions } from './champions';
 import { DemoSource } from './demo';
 import { Companion } from './follow';
+import { loadNames, type Names } from './names';
+import { loadOptions } from './options';
 import { serve } from './server';
 
+const root = fileURLToPath(new URL('../../', import.meta.url));
 const { values } = parseArgs({ options: {
   league: { type: 'string', default: 'C:\\Riot Games\\League of Legends' },
+  // The statistics folder sits beside this one.
+  options: { type: 'string', default: join(root, '..', 'ClimbLoop-stats', 'outputs', 'population', 'na1-diamond-emerald', 'options.json') },
   demo: { type: 'boolean', default: false },
   'no-window': { type: 'boolean', default: false },
 } });
-const outputs = fileURLToPath(new URL('../../outputs/', import.meta.url));
+const outputs = join(root, 'outputs');
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /** Edge ships with Windows. A separate profile keeps the window apart from normal browsing. */
@@ -27,7 +31,7 @@ function openWindow(address: string) {
     join(r, 'Google', 'Chrome', 'Application', 'chrome.exe')]).find(existsSync);
   if (!browser) return false;
   const child = spawn(browser, ['--app=' + address, '--user-data-dir=' + join(outputs, 'companion-window'),
-    '--window-size=620,860', '--no-first-run', '--no-default-browser-check', '--disable-background-mode',
+    '--window-size=620,960', '--no-first-run', '--no-default-browser-check', '--disable-background-mode',
     // Edge otherwise signs in with the Windows account and syncs extensions, which open their own pages.
     '--disable-extensions', '--disable-sync', '--disable-features=msImplicitSignin'],
   { detached: true, stdio: 'ignore' });
@@ -36,7 +40,7 @@ function openWindow(address: string) {
   return true;
 }
 
-let champions: Champions = {};
+let names: Names = { champions: {}, runes: {}, items: {} };
 let writes = Promise.resolve();
 const folder = join(outputs, 'draft-sessions');
 const file = join(folder, new Date().toISOString().replace(/[:.]/g, '-') + '.jsonl');
@@ -48,12 +52,16 @@ function record(entry: Record<string, unknown>) {
     .catch(error => { console.error('Could not write the session record:', error.code); });
 }
 
+const options = await loadOptions(values.options).catch(error => {
+  console.log('Rune and item options could not be read: ' + (error as Error).message);
+  return null;
+});
 const companion = new Companion(() => {
   const view = companion.view();
   assertPublicV1(view);
   server.push('view', view);
-}, record, values.demo);
-const server = await serve(() => ({ champions, view: companion.view() }), async () => {
+}, record, values.demo, options);
+const server = await serve(() => ({ names, view: companion.view() }), async () => {
   console.log('Window closed.');
   await writes;
   process.exit();
@@ -65,8 +73,8 @@ if (values['no-window'] || !openWindow(server.address)) console.log('Open ' + se
 void (async () => {
   for (;;) {
     try {
-      champions = await loadChampions();
-      return server.push('champions', champions);
+      names = await loadNames();
+      return server.push('names', names);
     } catch { await pause(30_000); }
   }
 })();

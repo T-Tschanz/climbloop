@@ -1,5 +1,5 @@
-import type { Champions } from '../champions';
-import type { Change, DraftView, Seat, View } from '../view';
+import type { Named, Names } from '../names';
+import type { Advice, Change, Choice, DraftView, Seat, View } from '../view';
 
 const el = (id: string) => document.getElementById(id)!;
 const ROLE = { TOP: 'Top', JUNGLE: 'Jungle', MID: 'Mid', BOTTOM: 'Bottom', SUPPORT: 'Support' };
@@ -12,7 +12,10 @@ const EMPTY: Record<Exclude<View['status'], 'draft'>, [string, string]> = {
   unsupported: ['Queue not supported', 'ClimbLoop follows Ranked Solo/Duo drafts only for now.'],
   problem: ['Connection problem', ''],
 };
-let champions: Champions = {};
+// Data Dragon does not list stat shards.
+const SHARD: Record<number, string> = { 5001: 'Scaling health', 5005: 'Attack speed', 5007: 'Ability haste', 5008: 'Adaptive force',
+  5010: 'Move speed', 5011: 'Health', 5013: 'Tenacity and slow resist' };
+let names: Names = { champions: {}, runes: {}, items: {} };
 let view: View | null = null;
 let deadline: number | null = null;
 let online = false;
@@ -23,19 +26,21 @@ function node(tag: string, className = '', text = '') {
   item.textContent = text;
   return item;
 }
-const nameOf = (id: number) => champions[id]?.name ?? 'Champion ' + id;
+const nameOf = (id: number) => names.champions[id]?.name ?? 'Champion ' + id;
 
-function portrait(id: number) {
-  const frame = node('span', 'portrait');
-  if (champions[id]) {
+function picture(kind: Named, id: number, className: string) {
+  const frame = node('span', className);
+  if (kind[id]) {
     const image = document.createElement('img');
-    image.src = champions[id].icon;
+    image.src = kind[id].icon;
     image.alt = '';
     image.onerror = () => image.remove();
     frame.append(image);
   }
   return frame;
 }
+
+const portrait = (id: number) => picture(names.champions, id, 'portrait');
 
 function seat(s: Seat) {
   const row = node('li', `seat${s.you ? ' you' : ''}${s.turn ? ' turn' : ''}${s.championId ? '' : ' open'}`);
@@ -66,6 +71,79 @@ function describe(change: Change | null, draft: DraftView) {
   if (change.team === 'enemies') return `The enemy team traded ${moved.map(s => nameOf(s.championId)).join(' and ')}.`;
   return 'Champion trade: ' + moved.map(s =>
     `${s.you ? 'you now have' : 'your ' + (s.role ? ROLE[s.role].toLowerCase() : 'teammate') + ' now has'} ${nameOf(s.championId)}`).join(', ') + '.';
+}
+
+function entry(kind: Named, id: number, detail = '') {
+  const row = node('li', 'entry');
+  const label = node('span', 'text');
+  label.append(node('span', '', kind[id]?.name ?? 'Unknown ' + id));
+  if (detail) label.append(node('small', '', detail));
+  row.append(picture(kind, id, 'icon'), label);
+  return row;
+}
+
+function column(title: string, rows: HTMLElement[]) {
+  const block = node('div', 'column');
+  const list = node('ul');
+  list.append(...rows);
+  block.append(node('h3', '', title), list);
+  return block;
+}
+
+function details(choice: Choice) {
+  const box = node('div', 'details');
+  const rune = (id: number) => entry(names.runes, id);
+  const tree = (id: number) => names.runes[id]?.name ?? 'Runes';
+  box.append(
+    column(tree(choice.primary), choice.perks.slice(0, 4).map(rune)),
+    column(tree(choice.secondary), choice.perks.slice(4).map(rune)),
+    column('First item', choice.firstItems.length
+      ? choice.firstItems.map(i => entry(names.items, i.item, i.games + ' games')) : [node('li', 'quiet', 'Too few games')]),
+  );
+  box.append(node('p', 'shards', 'Shards: ' + choice.shards.map(id => SHARD[id] ?? id).join(', ')),
+    node('p', 'quiet', `This exact page was used in ${choice.pageGames} of ${choice.games} games.`));
+  return box;
+}
+
+function adviceNote(advice: Advice): string {
+  switch (advice.state) {
+    case 'off': return 'Off in real drafts until you approve the options from real matches.';
+    case 'missing': return 'No options file was found on this PC.';
+    case 'patch': return `The options are for patch ${advice.patch}, so they are hidden in this draft.`;
+    case 'waiting': return 'Options appear here once you lock in a champion.';
+    case 'none': return `Too few games with ${nameOf(advice.championId)} ${ROLE[advice.role].toLowerCase()} to show options.`;
+    case 'ready': return `${nameOf(advice.championId)} ${ROLE[advice.role].toLowerCase()}, ${advice.games} real games on patch ${advice.patch}. Most used first.` +
+      (advice.reviewed ? '' : ' Not approved yet.');
+  }
+}
+
+let shown = '';
+let selected = { key: '', index: 0 };
+/** Redrawn only when it changes, so timer updates do not steal keyboard focus. */
+function renderAdvice(advice: Advice) {
+  text('advice-note', adviceNote(advice));
+  const key = advice.state === 'ready' ? advice.championId + advice.role : '';
+  if (selected.key !== key) selected = { key, index: 0 };
+  const state = JSON.stringify([advice, selected.index]);
+  if (state === shown) return;
+  shown = state;
+  if (advice.state !== 'ready') return el('choices').replaceChildren();
+  const tabs = node('div', 'tabs');
+  tabs.append(...advice.choices.map((choice, index) => {
+    const button = node('button', 'tab');
+    button.setAttribute('aria-pressed', String(index === selected.index));
+    const label = node('span', 'text');
+    label.append(node('strong', '', names.runes[choice.perks[0]]?.name ?? 'Unknown ' + choice.perks[0]),
+      node('small', '', `${choice.games} of ${advice.games} games`));
+    button.append(picture(names.runes, choice.perks[0], 'icon'), label);
+    button.onclick = () => {
+      selected.index = index;
+      renderAdvice(advice);
+      el('choices').querySelectorAll('button')[index].focus();
+    };
+    return button;
+  }));
+  el('choices').replaceChildren(tabs, details(advice.choices[selected.index]));
 }
 
 function text(id: string, value: string) {
@@ -100,11 +178,13 @@ function render() {
     text('hint', view?.status === 'problem' && online ? view.detail : hint);
     deadline = null;
   }
+  el('advice').hidden = !online || !view;
+  if (online && view) renderAdvice(view.advice);
   tick();
 }
 
 const events = new EventSource('/events' + location.search);
-events.addEventListener('champions', event => { champions = JSON.parse(event.data); render(); });
+events.addEventListener('names', event => { names = JSON.parse(event.data); shown = ''; render(); });
 events.addEventListener('view', event => {
   view = JSON.parse(event.data) as View;
   online = true;

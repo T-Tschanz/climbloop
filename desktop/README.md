@@ -39,8 +39,9 @@ Double-click `desktop/companion/ClimbLoop-Draft.cmd`, or run `npm run draft:comp
 - `companion/follow.ts` wraps the same `DraftClient` that `watch` uses and adds no League requests. It records to `outputs/draft-sessions/` as `watch` does, so only one of them needs to run.
 - `companion/view.ts` chooses what the window may show. Player names, hovers and enemy roles are left out.
 - `companion/server.ts` serves the window on 127.0.0.1 behind a random key. It has no route that changes anything. Edge keeps a separate profile in `outputs/companion-window/`.
-- Champion names and portraits come from Riot's public Data Dragon site.
-- The runes and items panel is a placeholder. Recommendations and imports are not connected.
+- Champion, rune and item names and pictures come from Riot's public Data Dragon site.
+- The runes and first item panel reads the `options.json` that `npm run stats:options` writes, by default from the `ClimbLoop-stats` folder beside this one (`--options <file>` for another). It lists what players used most, with game counts and no win rates, for your locked champion and role.
+- `companion/options.ts` keeps the panel off in real drafts unless the file's status is `reviewed` and its patch matches. The builder always writes `unreviewed`, so today only `--demo` shows options. Nothing is imported into League.
 - One live draft was followed on patch 16.24 (24 December 2026). Picks, bans, pick turns, ally role swaps and the move to loading were right. Champion trades, a change to your own role, pick order swaps, dodges and reconnecting mid-draft remain unverified live.
 
 ## Implementation boundaries

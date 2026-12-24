@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { build } from 'esbuild';
-import { IMAGES } from './champions';
+import { IMAGES } from './names';
 
 const HOST = '127.0.0.1';
 const file = (name: string) => new URL('./window/' + name, import.meta.url);
