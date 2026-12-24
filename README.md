@@ -57,7 +57,7 @@ CLIMBLOOP_RIOT_ID="Name#TAG"
 Each game shows up to three things to look at first, what went well, the team and lane gold leads, your deaths with the objectives around them, your build, and how the game compares with your usual. `--games 50` reads more games, `--platform euw1` changes the server, and `--demo` shows invented games without a key.
 
 - Usual is the middle half of your other games on that champion and role when there are eight, otherwise in that role when there are five. Below that the page says there are too few.
-- Findings are fixed rules over recorded events. They show what happened around a loss, not what caused it. The thresholds in `postgame/assess.ts` are hand-picked.
+- Findings are fixed rules over recorded events. They show what happened around a loss, not what caused it. The thresholds in `postgame/assess.ts` are hand-picked. Vision is not judged in games under 20 minutes.
 - Only your own games are used. The collected population statistics are not.
 - Output stays in the ignored `outputs/postgame/` folder. It holds your Riot ID and match IDs, but no PUUID, no key and no other player's name. Games are downloaded once.
 

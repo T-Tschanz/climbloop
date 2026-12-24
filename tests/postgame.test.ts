@@ -102,6 +102,25 @@ test("findings leave out what would mislead", () => {
   assert.deepEqual(codes({ deaths: [{ at: 1_200_000, bounty: 900 }] }), []);
 });
 
+test("an early objective long after a respawn is not linked to the death", () => {
+  const linked = (at: number) => eventFindings(game({ deaths: [{ at }],
+    objectives: [{ at: at + 60_000, type: "DRAGON", ours: false }] })).length;
+  assert.deepEqual([linked(318_000), linked(1_680_000)], [0, 1]);
+});
+
+test("a thrown lead ignores stretches before its peak", () => {
+  const team = (m: number) => m < 10 ? 0 : m < 13 ? -4000 : m <= 25 ? 5000 : 5000 - (m - 25) * 1400;
+  const lead = eventFindings(game({ won: false, team })).find(finding => finding.code === "lead")!;
+  assert.match(lead.detail, /worst stretch was 2[5-7]:/);
+});
+
+test("vision is not judged in short games", () => {
+  const others = [1, 2, 3, 4, 5].map(index => game({ index }));
+  const vision = (minutes: number) => compare(game({ minutes }), others).metrics.find(m => m.key === "visionPerMinute")!;
+  assert.equal(vision(15).verdict, null);
+  assert.notEqual(vision(30).verdict, null);
+});
+
 test("patterns need three games and count wins on both sides", () => {
   const early = { deaths: [{ at: 200_000 }, { at: 400_000 }] };
   const games = [game({ index: 1, ...early }), game({ index: 2, won: false, ...early }), game({ index: 3 })];
@@ -121,7 +140,7 @@ test("names cannot break out of the page", () => {
   const read = { ...game(), champion: "</script><script>alert(1)</script>$&" };
   const html = reviewPage([read], new Map(), { label: "</script>" });
   assert.equal(html.match(/<script/g)!.length, 2);
-  const json = /id="data">(.*)<\/script>\n/.exec(html)![1];
+  const json = /id="data">(.*)<\/script>\r?\n/.exec(html)![1];
   assert.equal(JSON.parse(json).games[0].champion, read.champion);
   assert.equal(view([read], new Map()).games.length, 1);
 });

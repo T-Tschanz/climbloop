@@ -28,6 +28,10 @@ const BIG_SWING = 3500;
 const BIG_LEAD = 3000;
 /** An objective that falls sooner than this was probably already being taken. */
 const OBJECTIVE_AFTER_SECONDS = 10;
+/** Roughly a respawn plus the walk back, which both take longer as the game goes on. */
+const outOfPlaySeconds = (at: number) => Math.min(75, 20 + 1.5 * at / 60_000);
+/** Vision grows through a game, so a short game always looks worse per minute. */
+const VISION_MINUTES = 20;
 /** Deaths in your own lane say where you play, not where you go wrong. */
 const OWN_LANE: Partial<Record<Game["role"], string>> = { TOP: "Top lane", MID: "Mid lane", BOTTOM: "Bot lane", SUPPORT: "Bot lane" };
 
@@ -49,11 +53,13 @@ export function compare(game: Game, games: Game[]): Comparison {
   const champion = role.filter(other => other.champion === game.champion);
   const basis = champion.length >= MIN_CHAMPION_GAMES ? "champion" : role.length >= MIN_GAMES ? "role" : null;
   const others = basis === "champion" ? champion : role;
+  const read = (from: Game, key: MetricKey) =>
+    key === "visionPerMinute" && from.minutes < VISION_MINUTES ? null : from.metrics[key];
   return {
     basis, games: others.length, champions: new Set(others.map(other => other.champion)).size,
     metrics: KEYS.filter(key => !(key === "csPerMinute" && game.role === "SUPPORT")).map((key): Compared => {
-      const value = game.metrics[key];
-      const seen = others.map(other => other.metrics[key]).filter(v => v !== null).sort((a, b) => a - b);
+      const value = read(game, key);
+      const seen = others.map(other => read(other, key)).filter(v => v !== null).sort((a, b) => a - b);
       if (seen.length < MIN_GAMES) return { key, value, usual: null, verdict: null };
       const usual = { low: quantile(seen, 0.25), mid: quantile(seen, 0.5), high: quantile(seen, 0.75), games: seen.length };
       if (value === null) return { key, value, usual, verdict: null };
@@ -66,10 +72,10 @@ export function compare(game: Game, games: Game[]): Comparison {
 }
 
 /** The three minutes in which the team's gold position fell the most. */
-export function worstSwing(game: Game): { from: number; to: number; change: number } | null {
+export function worstSwing(game: Game, after = 0): { from: number; to: number; change: number } | null {
   let worst: { from: number; to: number; change: number } | null = null;
   for (const start of game.curve) for (const end of game.curve) {
-    if (end.at <= start.at || end.at - start.at > SWING_MS + 5000 || start.team === null || end.team === null) continue;
+    if (start.at < after || end.at <= start.at || end.at - start.at > SWING_MS + 5000 || start.team === null || end.team === null) continue;
     const change = end.team - start.team;
     if (!worst || change < worst.change) worst = { from: start.at, to: end.at, change };
   }
@@ -79,7 +85,8 @@ export function worstSwing(game: Game): { from: number; to: number; change: numb
 /** Fixed rules over recorded events. They say what happened, not what caused the result. */
 export function eventFindings(game: Game): Finding[] {
   const found: Finding[] = [];
-  const costly = game.deaths.filter(death => death.objective && death.objective.seconds >= OBJECTIVE_AFTER_SECONDS);
+  const costly = game.deaths.filter(death => death.objective &&
+    death.objective.seconds >= OBJECTIVE_AFTER_SECONDS && death.objective.seconds <= outOfPlaySeconds(death.at));
   if (costly.length) {
     const big = costly.find(death => /Baron|Elder/.test(death.objective!.name));
     const first = big ?? costly[0];
@@ -93,15 +100,17 @@ export function eventFindings(game: Game): Finding[] {
     });
   }
 
-  const swing = worstSwing(game);
+  const peak = game.curve.reduce<{ at: number; team: number } | null>((best, { at, team }) =>
+    team !== null && (!best || team > best.team) ? { at, team } : best, null);
+  const thrown = !game.won && peak !== null && peak.team >= BIG_LEAD;
+  // Only what came after the peak can explain where a lead went.
+  const swing = worstSwing(game, thrown ? peak.at : 0);
   const inSwing = swing ? game.deaths.filter(d => d.at >= swing.from && d.at <= swing.to).length : 0;
   const swingText = swing && swing.change <= -BIG_SWING
     ? `The worst stretch was ${clock(swing.from)} to ${clock(swing.to)}, when your team lost ${thousands(swing.change)} of ground. ` +
       (inSwing ? `You died ${inSwing === 1 ? "once" : plural(inSwing, "time")} in it.` : "You did not die in it.")
     : "";
-  const peak = game.curve.reduce<{ at: number; team: number } | null>((best, { at, team }) =>
-    team !== null && (!best || team > best.team) ? { at, team } : best, null);
-  if (!game.won && peak && peak.team >= BIG_LEAD) found.push({
+  if (thrown) found.push({
     code: "lead", weight: 4, at: swingText ? swing!.from : peak.at,
     title: `Your team led by ${thousands(peak.team)} and lost`,
     detail: `The lead peaked at ${clock(peak.at)}. ${swingText}`.trim(),
