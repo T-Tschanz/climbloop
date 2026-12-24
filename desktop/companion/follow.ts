@@ -1,7 +1,9 @@
 import { DraftSession } from '../../lib/draft/session';
 import { DraftClient } from '../client/index';
 import { PHASE, SESSION } from '../client/local';
+import { countersFor, type CountersFile, type Played } from './counters';
 import { adviceFor, type Options } from './options';
+import type { Named } from './names';
 import type { GameWatch } from './review';
 import { changeBetween, draftView, type Change, type DraftView, type Status, type View } from './view';
 
@@ -24,6 +26,8 @@ function timerOf(raw: unknown) {
 }
 const data = (message: unknown) => (message as { data?: unknown } | null)?.data;
 
+export type CounterData = { file: CountersFile | null; played: Played[]; champions: Named };
+
 export class Companion {
   private session = new DraftSession();
   private raw: unknown = null;
@@ -40,14 +44,17 @@ export class Companion {
     private readonly simulated = false,
     private readonly options: Options | null = null,
     private readonly games: GameWatch | null = null,
+    private readonly counters: CounterData = { file: null, played: [], champions: {} },
   ) {}
 
   /** The countdown is recalculated on every read, so a window opened late still agrees. */
   view(): View {
+    const { file, played, champions } = this.counters;
     const remainingMs = this.deadline === null ? null : Math.max(0, this.deadline - performance.now());
     return { version: 1, simulated: this.simulated, status: this.status, detail: this.detail,
       draft: this.draft && { ...this.draft, remainingMs }, change: this.change,
-      advice: adviceFor(this.options, this.draft, this.simulated) };
+      advice: adviceFor(this.options, this.draft, this.simulated),
+      counters: countersFor(file, this.draft, this.simulated, played, champions) };
   }
 
   show(status: Status, detail = '') {

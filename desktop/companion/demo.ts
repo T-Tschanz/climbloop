@@ -12,6 +12,8 @@ const BANS = [238, 157, 555, 64, 350, 119, 84, 11, 53, 777];
 // Ranked pick order. Seats 0 to 4 are the player's team.
 const ORDER = [[0], [5, 6], [1, 2], [7, 8], [3, 4], [9]];
 const YOU = 3;
+/** Long enough to read the counterpicks before the invented player locks in. */
+const YOUR_PICK_MS = 20_000;
 
 /** An invented draft in the League client's own format, ending with a trade and a role swap. */
 export function demoSteps(): Step[] {
@@ -37,7 +39,7 @@ export function demoSteps(): Step[] {
     for (const cell of group) {
       locked.add(cell);
       players[cell].championId = champion(cell);
-      steps.push({ wait: 1500, session: frame('BAN_PICK', 20, group.filter(c => !locked.has(c))) });
+      steps.push({ wait: cell === YOU ? YOUR_PICK_MS : 1500, session: frame('BAN_PICK', 20, group.filter(c => !locked.has(c))) });
     }
   }
   steps.push({ wait: 1000, session: frame('FINALIZATION', 30) });

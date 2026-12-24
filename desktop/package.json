@@ -8,6 +8,8 @@
     "watch": "node --import tsx client/watch.ts",
     "companion": "node --import tsx companion/main.ts",
     "approve-options": "node --import tsx companion/approve.ts",
+    "build-counters": "node --import tsx companion/counters-build.ts",
+    "approve-counters": "node --import tsx companion/counters-approve.ts",
     "lint": "eslint client companion replay tests renderer import review build.mjs --no-error-on-unmatched-pattern",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "node build.mjs"
