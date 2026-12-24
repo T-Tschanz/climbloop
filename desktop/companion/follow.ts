@@ -69,7 +69,8 @@ export class Companion {
       const next = snapshot && draftView(this.raw, snapshot);
       const timer = timerOf(this.raw);
       // League can resend an old timer when a turn opens. Restarting it would add time back.
-      const resent = this.draft && next && timer.left !== null &&
+      // New turns can start from the same value, so only an identical timestamp proves a resend.
+      const resent = this.draft && next && timer.stamp !== null &&
         timer.left === this.timer.left && timer.stamp === this.timer.stamp;
       if (!resent) this.deadline = snapshot?.deadlineMs ?? null;
       this.timer = timer;

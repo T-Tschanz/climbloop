@@ -138,7 +138,7 @@ test('a resent timer keeps counting down, and a newly measured one replaces it',
   await settle();
   const steps = demoSteps();
   const opening = steps.findIndex(s => JSON.stringify(s.session).includes('"type":"pick","actorCellId":0,"championId":0,"completed":false,"isInProgress":true'));
-  const send = (step: number, stamp: number) => {
+  const send = (step: number, stamp?: number) => {
     const session = steps[step].session as { timer: object };
     run.source.apply({ ...steps[step], session: { ...session, timer: { ...session.timer, adjustedTimeLeftInPhase: 31_400, internalNowInEpochMs: stamp } } });
     return run.companion.view().draft!;
@@ -151,4 +151,8 @@ test('a resent timer keeps counting down, and a newly measured one replaces it',
   assert.equal(resent.allies[0].turn, 'pick');
   assert.ok(resent.remainingMs! <= 31_345, String(resent.remainingMs));
   assert.ok(send(opening, 7000).remainingMs! > 31_380);
+  // Without a timestamp, an equal value may be a new turn, so it starts again.
+  send(opening);
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.ok(send(opening + 1).remainingMs! > 31_380);
 });
