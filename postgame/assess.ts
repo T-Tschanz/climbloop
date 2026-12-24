@@ -58,11 +58,11 @@ export function compare(game: Game, games: Game[]): Comparison {
   return {
     basis, games: others.length, champions: new Set(others.map(other => other.champion)).size,
     metrics: KEYS.filter(key => !(key === "csPerMinute" && game.role === "SUPPORT")).map((key): Compared => {
-      const value = read(game, key);
+      const value = game.metrics[key];
       const seen = others.map(other => read(other, key)).filter(v => v !== null).sort((a, b) => a - b);
       if (seen.length < MIN_GAMES) return { key, value, usual: null, verdict: null };
       const usual = { low: quantile(seen, 0.25), mid: quantile(seen, 0.5), high: quantile(seen, 0.75), games: seen.length };
-      if (value === null) return { key, value, usual, verdict: null };
+      if (value === null || read(game, key) === null) return { key, value, usual, verdict: null };
       const side = value < usual.low ? -1 : value > usual.high ? 1 : 0;
       if (side && Math.abs(value - usual.mid) < NOTICEABLE[key]) return { key, value, usual, verdict: "close" };
       const good = LOWER_IS_BETTER.has(key) ? -side : side;

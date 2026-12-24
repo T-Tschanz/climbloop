@@ -118,6 +118,7 @@ test("vision is not judged in short games", () => {
   const others = [1, 2, 3, 4, 5].map(index => game({ index }));
   const vision = (minutes: number) => compare(game({ minutes }), others).metrics.find(m => m.key === "visionPerMinute")!;
   assert.equal(vision(15).verdict, null);
+  assert.ok(vision(15).value! > 0);
   assert.notEqual(vision(30).verdict, null);
 });
 
