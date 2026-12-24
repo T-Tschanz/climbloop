@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { assess, clock, metricName, patterns, show, type FindingCode, type Pattern } from "./assess";
+import { assess, clock, followed, metricName, patterns, show, type FindingCode, type Pattern } from "./assess";
 import type { Death, Game } from "./game";
 import { build, type Names } from "./names";
 
@@ -34,6 +34,26 @@ function moments(game: Game) {
   ].sort((a, b) => a.at - b.at).map(moment => ({ ...moment, time: clock(moment.at) }));
 }
 
+/** Null when the game was saved before kills were recorded. */
+function kills(game: Game) {
+  if (!game.kills) return null;
+  const solo = game.kills.filter(kill => !kill.helpers).length;
+  const led = game.kills.filter(followed).length;
+  const bounty = game.kills.reduce((total, kill) => total + kill.bounty, 0);
+  const facts = [`${solo} without help`, `${led} followed by an objective for your team`,
+    ...(bounty ? [`${bounty} shutdown gold collected`] : [])];
+  return {
+    summary: game.kills.length ? `${game.kills.length} ${game.kills.length === 1 ? "kill" : "kills"}: ${facts.join(", ")}.`
+      : "You had no kills in this game.",
+    rows: game.kills.map(kill => ({
+      at: kill.at, time: clock(kill.at), victim: kill.victim, zone: kill.zone ?? "",
+      help: kill.helpers ? `${kill.helpers} helped` : "Solo",
+      after: [kill.bounty ? `${kill.bounty} shutdown gold` : "",
+        followed(kill) ? `${kill.objective!.name} ${kill.objective!.seconds} seconds later` : ""].filter(Boolean).join(", "),
+    })),
+  };
+}
+
 export function view(games: Game[], names: Map<string, Names>) {
   const ordered = [...games].sort((a, b) => b.playedAt.localeCompare(a.playedAt));
   return {
@@ -56,7 +76,7 @@ export function view(games: Game[], names: Map<string, Names>) {
         metrics: comparison.metrics.map(({ key, value, usual, verdict }) => ({
           name: metricName(key, game.role), value: show(key, value), verdict,
           usual: usual ? `${show(key, usual.low)} to ${show(key, usual.high)}` : "Too few games" })),
-        hasTimeline: game.hasTimeline, curve: game.curve, deaths: game.deaths.map(({ at }) => at), moments: moments(game),
+        hasTimeline: game.hasTimeline, curve: game.curve, deaths: game.deaths.map(({ at }) => at), moments: moments(game), kills: kills(game),
         keystone: game.keystone === null ? null : patch?.runes[game.keystone] ?? null,
         build: build(game, patch).map(({ name, at }) => ({ name, time: clock(at) })),
       };

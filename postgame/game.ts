@@ -1,7 +1,7 @@
 import { purchases } from "../collector/normalize";
 import { readLoadoutEvidence } from "../lib/loadout-evidence";
 import type { RiotMatchDto, RiotTimelineDto } from "../lib/riot-api";
-import { normalizeMatch } from "../lib/riot-dashboard";
+import { canonicalizePosition, classifyZone, normalizeMatch, ZONES } from "../lib/riot-dashboard";
 import type { GoldState, Role } from "../lib/types";
 
 type Json = Record<string, unknown>;
@@ -30,6 +30,16 @@ export type Death = {
   objective: { name: string; seconds: number } | null;
 };
 
+export type Kill = {
+  at: number;
+  victim: string;
+  zone: string | null;
+  helpers: number;
+  bounty: number;
+  /** The first major objective the player's team took within 75 seconds. */
+  objective: { name: string; seconds: number } | null;
+};
+
 /** One game from the player's side. Holds no other player's identity and no PUUID. */
 export type Game = {
   version: 1;
@@ -47,6 +57,8 @@ export type Game = {
   curve: Point[];
   objectives: Objective[];
   deaths: Death[];
+  /** Absent in games saved before kills were recorded. Absent means unknown, not none. */
+  kills?: Kill[];
   keystone: number | null;
   bought: { itemId: number; timestamp: number }[];
 };
@@ -117,6 +129,23 @@ export function readGame(matchId: string, detail: RiotMatchDto, timeline: RiotTi
     };
   });
 
+  const kills = frames.flatMap(frame => list(frame.events)).flatMap((event): Kill[] => {
+    const at = number(event.timestamp);
+    if (event.type !== "CHAMPION_KILL" || event.killerId !== me.participantId || at === null) return [];
+    const { x, y } = record(event.position);
+    const place = number(x) === null || number(y) === null ? null
+      : canonicalizePosition({ x: x as number, y: y as number }, me.teamId as number);
+    const victim = players.find(player => player.participantId === event.victimId)?.championName;
+    const next = objectives.find(o => o.ours && o.at > at && o.at - at <= OBJECTIVE_WINDOW_MS);
+    return [{
+      at, victim: victim === "MonkeyKing" ? "Wukong" : typeof victim === "string" ? victim : "Unknown champion",
+      zone: place ? ZONES[classifyZone(place)]?.name ?? null : null,
+      helpers: Array.isArray(event.assistingParticipantIds) ? event.assistingParticipantIds.length : 0,
+      bounty: Math.max(0, number(event.shutdownBounty) ?? 0),
+      objective: next ? { name: next.name, seconds: Math.round((next.at - at) / 1000) } : null,
+    }];
+  }).sort((a, b) => a.at - b.at);
+
   const { record: match } = stored;
   const team = players.filter(player => player.teamId === me.teamId);
   const teamKills = sum(team.map(player => number(player.kills)));
@@ -137,7 +166,7 @@ export function readGame(matchId: string, detail: RiotMatchDto, timeline: RiotTi
       damageShare: damage !== null && teamDamage ? damage / teamDamage : null,
       visionPerMinute: vision === null ? null : vision / match.durationMinutes,
     },
-    hasTimeline: stored.timelineAvailable, curve, objectives, deaths,
+    hasTimeline: stored.timelineAvailable, curve, objectives, deaths, ...(stored.timelineAvailable ? { kills } : {}),
     keystone: readLoadoutEvidence(stored.loadout)?.runes?.perks[0] ?? null,
     bought: timeline ? purchases(timeline, me.participantId as number) : [],
   };

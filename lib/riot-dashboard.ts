@@ -81,7 +81,7 @@ const MAJOR_OBJECTIVES = new Set([
   "RIFTHERALD",
 ]);
 
-const ZONES: Record<string, ZoneDefinition> = {
+export const ZONES: Record<string, ZoneDefinition> = {
   "top-river": {
     name: "Top-side river",
     action: "Track the enemy jungler and establish river vision before crossing.",

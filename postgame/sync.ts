@@ -25,6 +25,7 @@ export async function sync(
     `?queue=${RANKED_SOLO_QUEUE_ID}&type=ranked&start=0&count=${options.count}`);
   if (!Array.isArray(ids)) throw new Error("Riot returned no match list.");
   const missing = ids.filter((id): id is string => typeof id === "string" && !store.has(id));
+  const saved = new Set(store.games().map(game => game.id));
   let added = 0;
   for (const [index, id] of missing.entries()) {
     const path = `/lol/match/v5/matches/${encodeURIComponent(id)}`;
@@ -33,8 +34,10 @@ export async function sync(
     if (!detail) continue;
     const timeline = await client.get(region, `${path}/timeline`) as RiotTimelineDto | null;
     const game = readGame(id, detail, timeline, account.puuid);
-    store.add(id, game);
-    if (game) added++;
+    const known = saved.has(id);
+    // A failed timeline must not replace a saved game that has one.
+    if (!known || game?.hasTimeline) store.add(id, game);
+    if (game && !known) added++;
     progress(index + 1, missing.length);
   }
   return added;

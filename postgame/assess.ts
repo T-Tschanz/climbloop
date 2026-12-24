@@ -1,4 +1,4 @@
-import type { Game, Metrics } from "./game";
+import type { Game, Kill, Metrics } from "./game";
 
 export type MetricKey = keyof Metrics;
 export type Compared = {
@@ -10,7 +10,7 @@ export type Compared = {
   verdict: "better" | "usual" | "close" | "worse" | null;
 };
 export type Comparison = { basis: "champion" | "role" | null; games: number; champions: number; metrics: Compared[] };
-export type FindingCode = "objective" | "lead" | "swing" | "early" | "zone" | MetricKey;
+export type FindingCode = "objective" | "lead" | "swing" | "early" | "zone" | "conversion" | MetricKey;
 export type Finding = { code: FindingCode; weight: number; at: number | null; title: string; detail: string };
 export type Pattern = { code: FindingCode; games: number; wins: number; of: number; restGames: number; restWins: number };
 
@@ -82,11 +82,28 @@ export function worstSwing(game: Game, after = 0): { from: number; to: number; c
   return worst;
 }
 
+/** The objective fell while the player who died was still out of play. */
+export function followed({ at, objective }: Pick<Kill, "at" | "objective">): boolean {
+  return objective !== null && objective.seconds >= OBJECTIVE_AFTER_SECONDS && objective.seconds <= outOfPlaySeconds(at);
+}
+
+function conversion(game: Game): Finding[] {
+  const useful = (game.kills ?? []).filter(followed);
+  if (!useful.length) return [];
+  const best = useful.find(kill => /Baron|Elder/.test(kill.objective!.name)) ?? useful[0];
+  const more = useful.length - 1;
+  return [{
+    code: "conversion", weight: 2 + useful.length / 2, at: best.at,
+    title: `Your team took ${best.objective!.name} ${best.objective!.seconds} seconds after your kill`,
+    detail: `You killed ${best.victim} at ${clock(best.at)}.` +
+      (more ? ` An objective also followed ${plural(more, "other kill")}.` : ""),
+  }];
+}
+
 /** Fixed rules over recorded events. They say what happened, not what caused the result. */
 export function eventFindings(game: Game): Finding[] {
   const found: Finding[] = [];
-  const costly = game.deaths.filter(death => death.objective &&
-    death.objective.seconds >= OBJECTIVE_AFTER_SECONDS && death.objective.seconds <= outOfPlaySeconds(death.at));
+  const costly = game.deaths.filter(followed);
   if (costly.length) {
     const big = costly.find(death => /Baron|Elder/.test(death.objective!.name));
     const first = big ?? costly[0];
@@ -179,7 +196,7 @@ export function assess(game: Game, games: Game[]) {
   return {
     comparison,
     improve: rank([...eventFindings(game), ...fromMetrics("worse")], 3),
-    good: rank(fromMetrics("better"), 2),
+    good: rank([...conversion(game), ...fromMetrics("better")], 3),
   };
 }
 

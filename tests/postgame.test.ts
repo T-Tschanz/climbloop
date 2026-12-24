@@ -28,6 +28,20 @@ test("a game keeps leads, deaths and the objective that followed, without identi
   assert.doesNotMatch(JSON.stringify(read), /demo-player|other-|puuid/);
 });
 
+test("kills keep the victim, area, help and the objective that followed", () => {
+  const { id, detail, timeline } = demoGames()[0];
+  const read = readGame(id, detail, timeline, DEMO_PUUID)!;
+  assert.equal(read.kills!.length, read.score.kills);
+  assert.deepEqual(read.kills![1], { at: 806_000, victim: "LeeSin", zone: "Bot-side river", helpers: 1, bounty: 0,
+    objective: { name: "Dragon", seconds: 34 } });
+  const shown = view([read], new Map()).games[0];
+  assert.equal(shown.kills!.summary, "4 kills: 2 without help, 1 followed by an objective for your team, 300 shutdown gold collected.");
+  assert.match(shown.good[0].title, /Dragon 34 seconds after your kill/);
+  // The player's own deaths are not kills, and an unknown list is not an empty one.
+  assert.equal(readGame(id, detail, null, DEMO_PUUID)!.kills, undefined);
+  assert.equal(view([{ ...read, kills: undefined }], new Map()).games[0].kills, null);
+});
+
 test("leads are from the player's side when they play red", () => {
   const { id, detail, timeline } = demoGame({ index: 0, won: false, team: m => m * 100, laneGold: 300 });
   const red = readGame(id, detail, timeline, "other-7")!;
@@ -168,6 +182,13 @@ test("sync downloads each game once and never stores the account", async () => {
     assert.equal(asked.length, 3); // account, list, and the match Riot did not have
     assert.equal(again.games().length, 3);
     assert.doesNotMatch(JSON.stringify(again), /demo-player/);
+
+    // Games saved before kills were recorded are read once more, but are not new.
+    const old = { ...again.games()[0], kills: undefined };
+    again.add(old.id, old);
+    const upgraded = new GameStore(folder);
+    assert.equal(await sync(options, { client, store: upgraded }), 0);
+    assert.ok(upgraded.games().every(saved => saved.kills));
   } finally { rmSync(folder, { recursive: true }); }
 });
 

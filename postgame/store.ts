@@ -14,8 +14,11 @@ export class GameStore {
     const raw = JSON.parse(readFileSync(this.file, "utf8")) as { version?: number; games?: Record<string, Game | null> };
     if (raw.version === 1 && raw.games) Object.assign(this.saved, raw.games);
   }
-  /** False for a game saved without its timeline, which can arrive later than the match. */
-  has(id: string) { return Object.hasOwn(this.saved, id) && this.saved[id]?.hasTimeline !== false; }
+  /** False when a new download can add something: a timeline that arrived late, or kills. */
+  has(id: string) {
+    const game = this.saved[id];
+    return Object.hasOwn(this.saved, id) && (game === null || (game.hasTimeline && game.kills !== undefined));
+  }
   /** Null when Riot will never supply a usable game under this ID. */
   add(id: string, game: Game | null) {
     this.saved[id] = game;

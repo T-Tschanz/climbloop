@@ -54,12 +54,16 @@ function chart(parent, game, key, name, height) {
   for (let at = 0; at <= end; at += 300000)
     draw("text", { x: x(at), y: height - 4, "text-anchor": at ? "middle" : "start" }, svg, minute(at));
   draw("path", { class: "lead", d: points.map((p, i) => (i ? "L" : "M") + x(p.at).toFixed(1) + " " + y(p[key]).toFixed(1)).join("") }, svg);
-  for (const at of game.deaths) {
+  const lineAt = at => {
     const after = points.findIndex(point => point.at >= at);
     const b = points[after < 0 ? points.length - 1 : after], a = points[Math.max(0, after < 0 ? points.length - 1 : after - 1)];
-    const value = a === b ? a[key] : a[key] + (b[key] - a[key]) * (at - a.at) / (b.at - a.at);
-    draw("circle", { class: "dead", cx: x(Math.min(at, end)), cy: y(value), r: 5 }, svg);
+    return y(a === b ? a[key] : a[key] + (b[key] - a[key]) * (at - a.at) / (b.at - a.at));
+  };
+  for (const { at } of game.kills ? game.kills.rows : []) {
+    const cx = x(Math.min(at, end)), cy = lineAt(at);
+    draw("path", { class: "kill", d: `M${cx} ${cy - 7}l6.5 11h-13z` }, svg);
   }
+  for (const at of game.deaths) draw("circle", { class: "dead", cx: x(Math.min(at, end)), cy: lineAt(at), r: 5 }, svg);
   const cross = draw("line", { class: "cross", y1: TOP, y2: bottom, visibility: "hidden" }, svg);
   return { svg, cross, x, end };
 }
@@ -108,11 +112,9 @@ function charts(parent, game) {
     event.preventDefault();
     point(index + (event.key === "ArrowLeft" ? -1 : 1));
   });
-  if (game.deaths.length) {
-    const legend = make("p", null, parent, "quiet");
-    make("span", null, legend, "key");
-    legend.append("Your deaths");
-  }
+  const legend = make("p", null, parent, "legend quiet");
+  if (game.kills && game.kills.rows.length) make("span", "Your kills", legend, "kills");
+  if (game.deaths.length) make("span", "Your deaths", legend, "deaths");
   const more = make("details", null, parent);
   make("summary", "Gold leads as a table", more);
   table(more, [["Time"], ["Team", "num"], ["You", "num"]], game.curve.map(p => [[minute(p.at)], [gold(p.team)], [gold(p.lane)]]));
@@ -154,6 +156,13 @@ function show(game) {
     game.metrics.map(m => [[m.name], [m.value], [m.usual], [WORDS[m.verdict] || "", m.verdict]]));
   make("p", game.basis, compare, "quiet").style.marginTop = "8px";
 
+  if (game.kills) {
+    const kills = make("section", null, main);
+    make("h2", "Kills", kills);
+    make("p", game.kills.summary, kills);
+    if (game.kills.rows.length) table(kills, [["Time", "num"], ["Killed"], ["Where"], ["Help"], ["What followed"]],
+      game.kills.rows.map(k => [[k.time], [k.victim], [k.zone, "quiet"], [k.help], [k.after, "quiet"]]));
+  }
   if (game.moments.length) {
     const events = make("section", null, main);
     make("h2", "Deaths and objectives", events);
