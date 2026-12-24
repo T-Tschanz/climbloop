@@ -35,6 +35,8 @@ test('follows a draft from planning to loading with roles, bans, turns, trades a
   const { seen } = await play();
   const stages = seen.map(v => v.draft?.stage).filter((s, i, all) => s && s !== all[i - 1]);
   assert.deepEqual(stages, ['planning', 'bans', 'picks', 'final']);
+  // The invented draft marks all bans in progress during planning, as the real client does.
+  assert.ok(seen.find(v => v.draft?.stage === 'planning')!.draft!.allies.every(s => s.turn === null));
   const partial = seen.find(v => v.draft?.bans.allies.length === 1)!.draft!;
   assert.deepEqual(partial.bans, { allies: [157], enemies: [] });
   const mine = seen.find(v => v.draft?.allies[3].turn === 'pick')!.draft!;
@@ -129,4 +131,24 @@ test('serves only the keyed window address, pushes updates and notices when the 
     await new Promise(resolve => setTimeout(resolve, 80));
     assert.equal(gone, 1);
   } finally { server.close(); }
+});
+
+test('a resent timer keeps counting down, and a newly measured one replaces it', async () => {
+  const run = start();
+  await settle();
+  const steps = demoSteps();
+  const opening = steps.findIndex(s => JSON.stringify(s.session).includes('"type":"pick","actorCellId":0,"championId":0,"completed":false,"isInProgress":true'));
+  const send = (step: number, stamp: number) => {
+    const session = steps[step].session as { timer: object };
+    run.source.apply({ ...steps[step], session: { ...session, timer: { ...session.timer, adjustedTimeLeftInPhase: 31_400, internalNowInEpochMs: stamp } } });
+    return run.companion.view().draft!;
+  };
+  run.source.apply(steps[0]);
+  await settle();
+  send(opening - 1, 1000);
+  await new Promise(resolve => setTimeout(resolve, 60));
+  const resent = send(opening, 1000);
+  assert.equal(resent.allies[0].turn, 'pick');
+  assert.ok(resent.remainingMs! <= 31_345, String(resent.remainingMs));
+  assert.ok(send(opening, 7000).remainingMs! > 31_380);
 });

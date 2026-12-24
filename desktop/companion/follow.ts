@@ -14,6 +14,12 @@ export interface Source {
 }
 
 const RETRY = 1500;
+/** League's own time left and the moment it was measured. */
+function timerOf(raw: unknown) {
+  const timer = (raw as { timer?: Record<string, unknown> } | null)?.timer;
+  const number = (value: unknown) => typeof value === 'number' ? value : null;
+  return { left: number(timer?.adjustedTimeLeftInPhase), stamp: number(timer?.internalNowInEpochMs) };
+}
 const data = (message: unknown) => (message as { data?: unknown } | null)?.data;
 
 export class Companion {
@@ -21,6 +27,8 @@ export class Companion {
   private raw: unknown = null;
   private draft: DraftView | null = null;
   private change: Change | null = null;
+  private timer = timerOf(null);
+  private deadline: number | null = null;
   private status: Status = 'league';
   private detail = '';
 
@@ -32,7 +40,7 @@ export class Companion {
 
   /** The countdown is recalculated on every read, so a window opened late still agrees. */
   view(): View {
-    const remainingMs = this.session.current(performance.now())?.remainingMs ?? null;
+    const remainingMs = this.deadline === null ? null : Math.max(0, this.deadline - performance.now());
     return { version: 1, simulated: this.simulated, status: this.status, detail: this.detail,
       draft: this.draft && { ...this.draft, remainingMs }, change: this.change };
   }
@@ -59,7 +67,14 @@ export class Companion {
     }, event => {
       const snapshot = this.session.update(event, performance.now());
       const next = snapshot && draftView(this.raw, snapshot);
-      this.record({ type: event.type, status: client.status, state: snapshot, view: next });
+      const timer = timerOf(this.raw);
+      // League can resend an old timer when a turn opens. Restarting it would add time back.
+      const resent = this.draft && next && timer.left !== null &&
+        timer.left === this.timer.left && timer.stamp === this.timer.stamp;
+      if (!resent) this.deadline = snapshot?.deadlineMs ?? null;
+      this.timer = timer;
+      if (next) next.remainingMs = this.deadline === null ? null : Math.max(0, this.deadline - performance.now());
+      this.record({ type: event.type, status: client.status, state: snapshot, view: next, timer });
       if (next) {
         this.change = this.draft ? changeBetween(this.draft, next) ?? this.change : null;
         this.draft = next;

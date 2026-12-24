@@ -26,7 +26,9 @@ export function draftView(raw: unknown, snapshot: DraftSnapshot): DraftView {
   const session = (raw ?? {}) as Record<string, unknown>;
   const actions = Array.isArray(session.actions) ? session.actions.flatMap(list) : [];
   const roles = new Map(list(session.myTeam).map(m => [m.cellId, ROLES[String(m.assignedPosition).toLowerCase()] ?? null]));
-  const active = actions.filter(a => a.isInProgress === true && a.completed !== true);
+  const planning = (session.timer as { phase?: unknown } | undefined)?.phase === 'PLANNING';
+  // League already marks every ban as in progress during planning, before anyone can ban.
+  const active = planning ? [] : actions.filter(a => a.isInProgress === true && a.completed !== true);
   const turn = (slot: number): Turn => {
     const type = active.find(a => a.actorCellId === slot)?.type;
     return type === 'pick' || type === 'ban' ? type : null;
@@ -37,7 +39,6 @@ export function draftView(raw: unknown, snapshot: DraftSnapshot): DraftView {
   const bans = (team: DraftSnapshot['allies']) => actions
     .filter(a => a.type === 'ban' && a.completed === true && team.some(p => p.slot === a.actorCellId))
     .map(a => a.championId).filter((id): id is number => Number.isSafeInteger(id) && Number(id) > 0);
-  const planning = (session.timer as { phase?: unknown } | undefined)?.phase === 'PLANNING';
   const picking = active.some(a => a.type === 'pick') || actions.some(a => a.type === 'pick' && a.completed === true);
   return {
     stage: snapshot.phase === 'finalization' ? 'final' : planning ? 'planning' : picking ? 'picks' : 'bans',

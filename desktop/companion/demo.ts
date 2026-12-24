@@ -23,7 +23,7 @@ export function demoSteps(): Step[] {
     localPlayerCellId: YOU, myTeam: players.slice(0, 5).map(p => ({ ...p })), theirTeam: players.slice(5).map(p => ({ ...p })),
     actions: [
       players.map(({ cellId }) => ({ type: 'ban', actorCellId: cellId, championId: banned.has(cellId) ? BANS[cellId] : 0,
-        completed: banned.has(cellId), isInProgress: phase === 'BAN_PICK' && !banned.has(cellId) })),
+        completed: banned.has(cellId), isInProgress: !banned.has(cellId) })),
       ...ORDER.map(group => group.map(cellId => ({ type: 'pick', actorCellId: cellId,
         championId: locked.has(cellId) ? champion(cellId) : 0, completed: locked.has(cellId), isInProgress: turn.includes(cellId) }))),
     ],

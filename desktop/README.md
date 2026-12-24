@@ -41,7 +41,7 @@ Double-click `desktop/companion/ClimbLoop-Draft.cmd`, or run `npm run draft:comp
 - `companion/server.ts` serves the window on 127.0.0.1 behind a random key. It has no route that changes anything. Edge keeps a separate profile in `outputs/companion-window/`.
 - Champion names and portraits come from Riot's public Data Dragon site.
 - The runes and items panel is a placeholder. Recommendations and imports are not connected.
-- Bans, turns, trades and role changes have only been checked with invented data, not in a live draft.
+- One live draft was followed on patch 16.24 (24 December 2026). Picks, bans, pick turns, ally role swaps and the move to loading were right. Champion trades, a change to your own role, pick order swaps, dodges and reconnecting mid-draft remain unverified live.
 
 ## Implementation boundaries
 
