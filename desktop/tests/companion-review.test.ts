@@ -13,7 +13,7 @@ const settle = (ms = 5) => new Promise(resolve => setTimeout(resolve, ms));
 /** Counts reviews after a list of phases, letting each queue read finish. */
 async function count(phases: string[], queue: () => Promise<number> = async () => 420) {
   let reviews = 0;
-  const watch = new GameWatch(() => { reviews++; }, 1);
+  const watch = new GameWatch(() => { reviews++; }, () => {}, 1);
   for (const phase of phases) {
     watch.phase(phase, queue);
     await settle();
@@ -26,6 +26,11 @@ test('a finished ranked game starts one review, whichever end phase comes first'
   assert.equal(await count(['InProgress', 'EndOfGame']), 1);
   assert.equal(await count(['InProgress', 'Reconnect', 'InProgress', 'PreEndOfGame']), 1);
   assert.equal(await count(['InProgress', 'None', 'WaitForStats']), 1);
+  // Names not seen before must not lose the game.
+  assert.equal(await count(['InProgress', 'WaitingForStats', 'PreEndOfGame', 'EndOfGame']), 1);
+  assert.equal(await count(['InProgress', 'SomethingNew', 'EndOfGame', 'Lobby']), 1);
+  assert.equal(await count(['InProgress', 'SomethingNew', 'Lobby', 'Matchmaking']), 1);
+  assert.equal(await count(['InProgress', 'None', 'ChampSelect', 'Lobby']), 1);
   assert.equal(await count(['InProgress', 'WaitForStats', 'Lobby', 'ChampSelect', 'InProgress', 'WaitForStats']), 2);
 });
 
@@ -34,7 +39,13 @@ test('dodges, other queues and end screens without a watched game start nothing'
   assert.equal(await count(['ChampSelect', 'InProgress', 'WaitForStats'], async () => 450), 0);
   assert.equal(await count(['WaitForStats', 'EndOfGame']), 0);
   assert.equal(await count(['ChampSelect', 'GameStart', 'EndOfGame']), 0);
-  assert.equal(await count(['InProgress', 'None', 'ChampSelect', 'EndOfGame']), 0);
+});
+
+test('phase names are recorded for checking, without anything unexpected', () => {
+  const entries: Record<string, unknown>[] = [];
+  const watch = new GameWatch(() => {}, entry => entries.push(entry));
+  for (const phase of ['Lobby', { puuid: 'private-fixture' }, 'private fixture']) watch.phase(phase, async () => 0);
+  assert.deepEqual(entries.map(e => e.phase), ['Lobby', 'unreadable', 'unreadable']);
 });
 
 test('a failed queue read is tried again while the game is live', async () => {
