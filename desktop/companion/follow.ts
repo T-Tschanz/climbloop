@@ -2,6 +2,7 @@ import { DraftSession } from '../../lib/draft/session';
 import { DraftClient } from '../client/index';
 import { PHASE, SESSION } from '../client/local';
 import { adviceFor, type Options } from './options';
+import type { GameWatch } from './review';
 import { changeBetween, draftView, type Change, type DraftView, type Status, type View } from './view';
 
 type Path = typeof PHASE | typeof SESSION;
@@ -38,6 +39,7 @@ export class Companion {
     private readonly record: (entry: Record<string, unknown>) => void = () => {},
     private readonly simulated = false,
     private readonly options: Options | null = null,
+    private readonly games: GameWatch | null = null,
   ) {}
 
   /** The countdown is recalculated on every read, so a window opened late still agrees. */
@@ -97,6 +99,7 @@ export class Companion {
     let entry = 0;
     let active = false;
     const enter = async (phase: unknown) => {
+      this.games?.phase(phase, async () => (await source.context()).queue);
       if (phase !== 'ChampSelect') {
         entry++;
         const was = active;
