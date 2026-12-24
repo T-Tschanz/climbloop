@@ -1,5 +1,5 @@
 import type { Named, Names } from '../names';
-import type { Advice, Change, Choice, DraftView, Seat, View } from '../view';
+import type { Advice, Change, Choice, DraftView, Seat, Used, View } from '../view';
 
 const el = (id: string) => document.getElementById(id)!;
 const ROLE = { TOP: 'Top', JUNGLE: 'Jungle', MID: 'Mid', BOTTOM: 'Bottom', SUPPORT: 'Support' };
@@ -93,15 +93,26 @@ function column(title: string, rows: HTMLElement[]) {
 function details(choice: Choice) {
   const box = node('div', 'details');
   const rune = (id: number) => entry(names.runes, id);
+  const item = (used: Used) => entry(names.items, used.item, used.games + ' games');
   const tree = (id: number) => names.runes[id]?.name ?? 'Runes';
   box.append(
-    column(tree(choice.primary), choice.perks.slice(0, 4).map(rune)),
+    column(tree(choice.primary), choice.perks.slice(1, 4).map(rune)),
     column(tree(choice.secondary), choice.perks.slice(4).map(rune)),
     column('First item', choice.firstItems.length
-      ? choice.firstItems.map(i => entry(names.items, i.item, i.games + ' games')) : [node('li', 'quiet', 'Too few games')]),
+      ? choice.firstItems.map(item) : [node('li', 'quiet', 'Too few games')]),
   );
-  box.append(node('p', 'shards', 'Shards: ' + choice.shards.map(id => SHARD[id] ?? id).join(', ')),
-    node('p', 'quiet', `This exact page was used in ${choice.pageGames} of ${choice.games} games.`));
+  box.append(node('p', 'quiet', `Shards: ${choice.shards.map(id => SHARD[id] ?? id).join(', ')}. ` +
+    `Exact page used in ${choice.pageGames} of ${choice.games} games.`));
+  const { starters, boots, laterItems } = choice;
+  // Older data has none of these, so the row appears only when there is something to show.
+  if (starters || boots || laterItems.length) box.append(
+    column(starters ? `Start (${starters.games} games)` : 'Start', starters ? [...new Set(starters.items)].map(id => {
+      const count = starters.items.filter(other => other === id).length;
+      return entry(names.items, id, count > 1 ? count + ' of these' : '');
+    }) : [node('li', 'quiet', 'Too few games')]),
+    column('Boots', boots ? [item(boots)] : [node('li', 'quiet', 'Too few games')]),
+    column('After the top first item', laterItems.length ? laterItems.map(item) : [node('li', 'quiet', 'Too few games')]),
+  );
   return box;
 }
 

@@ -22,6 +22,6 @@ ol{list-style:none;display:grid;gap:6px}
 .tabs{display:flex;gap:8px;margin-top:12px}.tab{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:8px;padding:7px 9px;font:inherit;text-align:left;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;cursor:pointer}
 .tab:hover{border-color:var(--muted)}.tab[aria-pressed=true]{background:#15302a;border-color:#468168}.tab:focus-visible{outline:3px solid var(--gold);outline-offset:2px}.tab strong{font-size:14px}
 .icon{flex:none;width:28px;height:28px;border-radius:6px;overflow:hidden}.icon img{display:block;width:100%;height:100%}
-.details{display:grid;grid-template-columns:repeat(3,1fr);gap:0 14px;font-size:14px}.details ul{list-style:none;margin:0;padding:0;display:grid;gap:5px}.entry{display:flex;align-items:center;gap:8px;min-height:28px;line-height:1.2}.entry .icon{width:26px;height:26px}
-.details p{grid-column:1/-1;margin-top:10px}.details p+p{margin-top:2px}.quiet{color:var(--muted)}
+.details{display:grid;grid-template-columns:repeat(3,1fr);gap:0 14px;font-size:14px}.details ul{list-style:none;margin:0;padding:0;display:grid;gap:3px}.entry{display:flex;align-items:center;gap:8px;min-height:28px;line-height:1.2}.entry .icon{width:26px;height:26px}
+.details p{grid-column:1/-1;margin-top:8px}.quiet{color:var(--muted)}
 @media(max-width:440px){.tabs{flex-direction:column}.details{gap:0 8px;font-size:13px}header,main{padding-left:12px;padding-right:12px}.teams{gap:10px}.portrait{width:36px;height:36px}.seat{gap:8px;min-height:54px}h1{font-size:23px}#clock{font-size:40px}.bans .portrait{width:26px;height:26px}}

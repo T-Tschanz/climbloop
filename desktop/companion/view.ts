@@ -12,11 +12,15 @@ export type Change =
   | { kind: 'trade'; team: 'allies' | 'enemies'; slots: number[] }
   | { kind: 'role'; role: Role };
 export type Status = 'league' | 'idle' | 'draft' | 'ended' | 'loading' | 'unsupported' | 'problem';
+export type Used = { item: number; games: number };
 export type Choice = {
   primary: number; secondary: number; perks: number[]; shards: number[];
   games: number; // Games with this keystone. Only pageGames used this exact page.
   pageGames: number;
-  firstItems: { item: number; games: number }[];
+  firstItems: Used[];
+  starters: { items: number[]; games: number } | null;
+  boots: Used | null;
+  laterItems: Used[]; // Second and third item after the most used first item.
 };
 export type Advice =
   | { state: 'off' | 'missing' | 'waiting' }

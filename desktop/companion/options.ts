@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Role } from '../../lib/types';
-import type { Advice, Choice, DraftView } from './view';
+import type { Advice, Choice, DraftView, Used } from './view';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 /** Written by the collector, which always marks it unreviewed. The statistics folder sits beside this one. */
@@ -21,16 +21,28 @@ const whole = (value: unknown): value is number => Number.isSafeInteger(value) &
 const ids = (value: unknown, length: number): number[] | null =>
   Array.isArray(value) && value.length === length && value.every(whole) ? value : null;
 
+function used({ value, counts }: Json): Used | null {
+  const { games } = record(counts);
+  return whole(value) && whole(games) ? { item: value, games } : null;
+}
+
 function choice(raw: Json): Choice | null {
   const page = record(raw.page);
   const perks = ids(page.perks, 6), shards = ids(page.shards, 3);
   const games = record(raw.counts).games, pageGames = record(raw.pageCounts).games;
   if (!perks || !shards || !whole(page.primary) || !whole(page.secondary) || !whole(games) || !whole(pageGames)) return null;
-  const firstItems = list(raw.firstItems).flatMap(({ value, counts }) => {
-    const played = record(counts).games;
-    return whole(value) && whole(played) ? [{ item: value, games: played }] : [];
-  });
-  return { primary: page.primary, secondary: page.secondary, perks, shards, games, pageGames, firstItems };
+  const starters = record(raw.starters), started = record(starters.counts).games;
+  const path = list(raw.path).map(used);
+  const gap = path.indexOf(null);
+  return {
+    primary: page.primary, secondary: page.secondary, perks, shards, games, pageGames,
+    firstItems: list(raw.firstItems).flatMap(step => used(step) ?? []),
+    starters: Array.isArray(starters.value) && starters.value.length && starters.value.every(whole) && whole(started)
+      ? { items: starters.value, games: started } : null,
+    boots: used(record(raw.boots)),
+    // A later item only makes sense after the one before it.
+    laterItems: (gap < 0 ? path : path.slice(0, gap)).slice(1).flatMap(step => step ?? []),
+  };
 }
 
 /** Reads the options.json that `npm run stats:options` writes. Anything not marked reviewed counts as unreviewed. */

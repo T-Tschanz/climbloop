@@ -59,6 +59,17 @@ test('drops malformed options and refuses unknown files', () => {
   assert.throws(() => parseOptions(null), /Unrecognized/);
 });
 
+test('reads starting items, boots and later items, stopping at the first gap', () => {
+  const step = (value: unknown, games = 9) => ({ value, counts: { wins: 1, games } });
+  const full = file();
+  Object.assign(full.groups[0].options[0], { starters: step([1055, 2003, 2003]), boots: step(3006), path: [step(3031), step(3085), step(3036)] });
+  Object.assign(full.groups[0].options[1], { starters: step([1055, null]), boots: step('3006'), path: [step(3031), step(null), step(3036)] });
+  const [whole, broken] = parseOptions(full).groups[0].choices;
+  assert.deepEqual([whole.starters, whole.boots, whole.laterItems],
+    [{ items: [1055, 2003, 2003], games: 9 }, { item: 3006, games: 9 }, [{ item: 3085, games: 9 }, { item: 3036, games: 9 }]]);
+  assert.deepEqual([broken.starters, broken.boots, broken.laterItems], [null, null, []]);
+});
+
 test('the panel follows your champion and role through lock, trade and role swap', async () => {
   const source = new DemoSource();
   const companion = new Companion(() => {}, () => {}, true, parseOptions(file()));
