@@ -70,7 +70,7 @@ const games = values.demo ? null : new GameWatch(() => {
   const started = startReview(join(root, '..', 'ClimbLoop-review'), join(outputs, 'post-game-review.log'));
   record({ type: 'game-over', review: started });
   console.log(started ? 'Game over. The review opens once Riot publishes the game.' : 'Game over. No ClimbLoop-review folder, so no review.');
-});
+}, record);
 const companion = new Companion(() => {
   const view = companion.view();
   assertPublicV1(view);

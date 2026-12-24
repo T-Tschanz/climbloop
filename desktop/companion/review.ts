@@ -4,28 +4,31 @@ import { dirname } from 'node:path';
 
 const RANKED_SOLO = 420;
 const LIVE = ['ChampSelect', 'GameStart', 'InProgress', 'Reconnect'];
-const OVER = ['WaitForStats', 'PreEndOfGame', 'EndOfGame'];
+const OVER = ['WaitForStats', 'WaitingForStats', 'PreEndOfGame', 'EndOfGame'];
+// Reaching any of these after a game means it is over, even if its end screens were missed.
+const NEXT = ['Lobby', 'Matchmaking', 'ReadyCheck', 'ChampSelect'];
 
 /** Calls ended once when a Ranked Solo/Duo game that was in progress finishes. It outlives one
  * League connection, so a client restart mid-game does not lose the game. */
 export class GameWatch {
   private game: { queue: number; played: boolean } | null = null;
 
-  constructor(private readonly ended: () => void, private readonly retry = 2000) {}
+  constructor(private readonly ended: () => void, private readonly record: (entry: Record<string, unknown>) => void = () => {},
+    private readonly retry = 2000) {}
 
   phase(phase: unknown, readQueue: () => Promise<number>) {
-    // A client that restarts mid-game reports None before it finds the game again.
-    if (phase === 'None') return;
-    if (phase === 'ChampSelect' && this.game?.played) this.game = null;
-    if (LIVE.includes(String(phase))) {
-      const game = this.game ??= { queue: 0, played: false };
-      if (phase === 'InProgress' || phase === 'Reconnect') game.played = true;
-      void this.read(game, readQueue);
-    } else {
+    const name = typeof phase === 'string' && /^[A-Za-z]{1,40}$/.test(phase) ? phase : 'unreadable';
+    this.record({ type: 'phase', phase: name, game: this.game && { ...this.game } });
+    if ((OVER.includes(name) || NEXT.includes(name)) && (this.game?.played || !LIVE.includes(name))) {
       const game = this.game;
       this.game = null;
-      if (OVER.includes(String(phase)) && game?.played && game.queue === RANKED_SOLO) this.ended();
+      if (game?.played && game.queue === RANKED_SOLO) this.ended();
     }
+    // Any other name, such as None while a client restarts, says nothing about the game.
+    if (!LIVE.includes(name)) return;
+    const game = this.game ??= { queue: 0, played: false };
+    if (name === 'InProgress' || name === 'Reconnect') game.played = true;
+    void this.read(game, readQueue);
   }
 
   /** The queue may be gone once the game ends, so it is read while the draft or game is live. */
