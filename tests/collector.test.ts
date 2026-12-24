@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { KeyRejected, PacedClient, type Clock, type Fetch } from "../collector/client";
 import { collect, type Options } from "../collector/collect";
-import { completedItems, bootUpgrades, itemPath, normalizeMatch, pageId } from "../collector/normalize";
+import { completedItems, bootUpgrades, itemPath, laneLead, normalizeMatch, pageId } from "../collector/normalize";
 import { MatchStore } from "../collector/store";
 
 const START = 1_790_000_000_000;
@@ -48,7 +48,7 @@ test("normalizes ten slots without identities", () => {
     match: "", slot: 3, start: START, end: START + 1_800_000, patch: "16.24", queue: 420, source: "authorized",
     championId: 103, role: "MID", enemies: [106, 107, 108, 109, 110], won: true,
     candidateId: "8000-8200-8008-8009-9104-8017-8233-8236-5005-5008-5001", firstItem: null,
-    starters: [], boots: null, items: [],
+    starters: [], boots: null, items: [], lead10: null, lead15: null,
   });
   assert.equal(rows[0].firstItem, 3031);
   assert.doesNotMatch(JSON.stringify(rows), /secret|NA1_1/i);
@@ -58,6 +58,24 @@ test("treats secondary rune order as the same page", () => {
   const page = { primary: 1, secondary: 2, perks: [3, 4, 5, 6, 8, 7], shards: [9, 9, 9] };
   assert.equal(pageId(page), pageId({ ...page, perks: [3, 4, 5, 6, 7, 8] }));
   assert.deepEqual(page.perks, [3, 4, 5, 6, 8, 7]);
+});
+
+test("measures lane leads only at minutes the game reached", () => {
+  const stats = (totalGold: number, minionsKilled: number, xp: number) =>
+    ({ totalGold, minionsKilled, jungleMinionsKilled: 4, xp });
+  const frame = (timestamp: number, own: object, other: object) =>
+    ({ timestamp, events: [], participantFrames: { 3: own, 8: other } });
+  const frames = [
+    frame(540_100, stats(1, 1, 1), stats(9, 9, 9)), frame(600_200, stats(3500, 80, 4000), stats(3200, 85, 4100)),
+    frame(899_000, stats(9000, 200, 9000), stats(1, 1, 1)), // The game ended just before 15:00.
+  ];
+  const rules = { completed: new Set<number>(), boots: new Set<number>() };
+  const rows = normalizeMatch(match("NA1_1"), { info: { frames } }, rules, "salt");
+  assert.deepEqual([rows[2].lead10, rows[2].lead15], [{ gold: 300, cs: -5, xp: -100 }, null]);
+  assert.deepEqual(rows[7].lead10, { gold: -300, cs: 5, xp: 100 });
+  assert.equal(rows[0].lead10, null); // No stats for this player in the frame.
+  assert.ok(!("lead10" in normalizeMatch(match("NA1_1"), null, rules, "salt")[2])); // Unknown without a timeline.
+  assert.equal(laneLead({ info: { frames: [frame(600_000, stats(1, 1, 1), { totalGold: 1, xp: 1 })] } }, 3, 8, 10), null);
 });
 
 test("rejects remakes, other queues and incomplete matches", () => {

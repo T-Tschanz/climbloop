@@ -13,7 +13,10 @@ export type PopulationRow = {
   enemies: number[]; won: boolean; candidateId: string | null; firstItem: number | null;
   // Absent in rows collected before these were recorded. Absent means unknown, not empty.
   starters?: number[]; boots?: number | null; items?: number[];
+  // Player minus the opponent in the same role. Null when the game ended first or a frame is missing.
+  lead10?: LaneLead | null; lead15?: LaneLead | null;
 };
+export type LaneLead = { gold: number; cs: number; xp: number };
 export type ItemRules = { completed: ReadonlySet<number>; boots: ReadonlySet<number> };
 
 const SUMMONERS_RIFT = 11;
@@ -103,6 +106,25 @@ export function itemPath(timeline: unknown, slot: number, rules: ItemRules) {
   };
 }
 
+const FRAME_TOLERANCE_MS = 30_000;
+
+/** Frames arrive each minute, slightly late. Never use an earlier one: that would report a
+ * lead for a minute the game did not reach. */
+export function laneLead(timeline: unknown, slot: number, opponent: number, minute: number): LaneLead | null {
+  const target = minute * 60_000;
+  const frame = list(record(record(timeline).info).frames).find(({ timestamp }) =>
+    typeof timestamp === "number" && timestamp >= target && timestamp <= target + FRAME_TOLERANCE_MS);
+  const [own, other] = [slot, opponent].map(id => {
+    const { totalGold, minionsKilled, jungleMinionsKilled, xp } = record(record(frame?.participantFrames)[String(id)]);
+    return { gold: totalGold, cs: Number(minionsKilled ?? NaN) + Number(jungleMinionsKilled ?? NaN), xp };
+  });
+  const lead = {
+    gold: Number(own.gold ?? NaN) - Number(other.gold ?? NaN), cs: own.cs - other.cs,
+    xp: Number(own.xp ?? NaN) - Number(other.xp ?? NaN),
+  };
+  return Object.values(lead).every(Number.isSafeInteger) ? lead : null;
+}
+
 export function patchOf(match: unknown): string | null {
   const version = record(record(match).info).gameVersion;
   return typeof version === "string" ? /^([1-9]\d*\.\d+)\./.exec(version)?.[1] ?? null : null;
@@ -135,13 +157,18 @@ export function normalizeMatch(
     const role = ROLES[String(player.teamPosition)];
     const slot = player.participantId as number;
     const path = timeline ? itemPath(timeline, slot, rules) : null;
+    const opponent = players.find(p => p.teamId !== player.teamId && p.teamPosition === player.teamPosition);
+    const leads = timeline ? {
+      lead10: laneLead(timeline, slot, opponent?.participantId as number, 10),
+      lead15: laneLead(timeline, slot, opponent?.participantId as number, 15),
+    } : null;
     const { runes } = normalizeLoadoutEvidence(everyone, player, role, null);
     return {
       match: matchKey(matchId, salt), slot, start, end, patch, queue: RANKED_SOLO_QUEUE_ID,
       source: "authorized", championId: player.championId as number, role,
       enemies: players.filter(p => p.teamId !== player.teamId).map(p => p.championId as number).sort((a, b) => a - b),
       won: player.win as boolean, candidateId: runes ? pageId(runes) : null,
-      firstItem: path?.items[0] ?? null, ...path,
+      firstItem: path?.items[0] ?? null, ...path, ...leads,
     };
   });
 }
