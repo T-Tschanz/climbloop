@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { assess, clock, followed, metricName, patterns, show, type FindingCode, type Pattern } from "./assess";
 import type { Death, Game } from "./game";
-import { build, type Names } from "./names";
+import { build, withDisplayNames, type Names } from "./names";
 
 const ROLE = { TOP: "Top", JUNGLE: "Jungle", MID: "Mid", BOTTOM: "Bot", SUPPORT: "Support" };
 const KIND: Record<Death["kind"], string> = {
@@ -55,7 +55,7 @@ function kills(game: Game) {
 }
 
 export function view(games: Game[], names: Map<string, Names>) {
-  const ordered = [...games].sort((a, b) => b.playedAt.localeCompare(a.playedAt));
+  const ordered = games.map(game => withDisplayNames(game, names.get(game.patch))).sort((a, b) => b.playedAt.localeCompare(a.playedAt));
   return {
     patterns: patterns(ordered).map(pattern => ({
       title: PATTERN[pattern.code]!, count: `${pattern.games} of ${pattern.of} games`, detail: patternDetail(pattern) })),

@@ -37,6 +37,8 @@ test("kills keep the victim, area, help and the objective that followed", () => 
   const shown = view([read], new Map()).games[0];
   assert.equal(shown.kills!.summary, "4 kills: 2 without help, 1 followed by an objective for your team, 300 shutdown gold collected.");
   assert.match(shown.good[0].title, /Dragon 34 seconds after your kill/);
+  const names = new Map([["16.24", { champions: { leesin: "Lee Sin" }, items: {}, runes: {}, listed: new Set<number>() }]]);
+  assert.equal(view([read], names).games[0].kills!.rows[1].victim, "Lee Sin");
   // The player's own deaths are not kills, and an unknown list is not an empty one.
   assert.equal(readGame(id, detail, null, DEMO_PUUID)!.kills, undefined);
   assert.equal(view([{ ...read, kills: undefined }], new Map()).games[0].kills, null);
