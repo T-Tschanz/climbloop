@@ -6,10 +6,11 @@ export type Compared = {
   value: number | null;
   /** The middle half of the comparison games. Null when fewer than MIN_GAMES have this number. */
   usual: { low: number; mid: number; high: number; games: number } | null;
-  verdict: "better" | "usual" | "worse" | null;
+  /** "close" is outside the usual range, but by too little to matter. */
+  verdict: "better" | "usual" | "close" | "worse" | null;
 };
-export type Comparison = { basis: "champion" | "role" | null; games: number; metrics: Compared[] };
-export type FindingCode = "objective" | "lead" | "swing" | "early" | "bounty" | "zone" | MetricKey;
+export type Comparison = { basis: "champion" | "role" | null; games: number; champions: number; metrics: Compared[] };
+export type FindingCode = "objective" | "lead" | "swing" | "early" | "zone" | MetricKey;
 export type Finding = { code: FindingCode; weight: number; at: number | null; title: string; detail: string };
 export type Pattern = { code: FindingCode; games: number; wins: number; of: number; restGames: number; restWins: number };
 
@@ -23,8 +24,12 @@ const NOTICEABLE: Record<MetricKey, number> = {
   killParticipation: 0.07, damageShare: 0.03, visionPerMinute: 0.2,
 };
 const SWING_MS = 180_000;
-const BIG_SWING = 2500;
+const BIG_SWING = 3500;
 const BIG_LEAD = 3000;
+/** An objective that falls sooner than this was probably already being taken. */
+const OBJECTIVE_AFTER_SECONDS = 10;
+/** Deaths in your own lane say where you play, not where you go wrong. */
+const OWN_LANE: Partial<Record<Game["role"], string>> = { TOP: "Top lane", MID: "Mid lane", BOTTOM: "Bot lane", SUPPORT: "Bot lane" };
 
 export const clock = (ms: number) =>
   `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
@@ -45,14 +50,15 @@ export function compare(game: Game, games: Game[]): Comparison {
   const basis = champion.length >= MIN_CHAMPION_GAMES ? "champion" : role.length >= MIN_GAMES ? "role" : null;
   const others = basis === "champion" ? champion : role;
   return {
-    basis, games: others.length,
+    basis, games: others.length, champions: new Set(others.map(other => other.champion)).size,
     metrics: KEYS.filter(key => !(key === "csPerMinute" && game.role === "SUPPORT")).map((key): Compared => {
       const value = game.metrics[key];
       const seen = others.map(other => other.metrics[key]).filter(v => v !== null).sort((a, b) => a - b);
       if (seen.length < MIN_GAMES) return { key, value, usual: null, verdict: null };
       const usual = { low: quantile(seen, 0.25), mid: quantile(seen, 0.5), high: quantile(seen, 0.75), games: seen.length };
       if (value === null) return { key, value, usual, verdict: null };
-      const side = Math.abs(value - usual.mid) < NOTICEABLE[key] ? 0 : value < usual.low ? -1 : value > usual.high ? 1 : 0;
+      const side = value < usual.low ? -1 : value > usual.high ? 1 : 0;
+      if (side && Math.abs(value - usual.mid) < NOTICEABLE[key]) return { key, value, usual, verdict: "close" };
       const good = LOWER_IS_BETTER.has(key) ? -side : side;
       return { key, value, usual, verdict: good > 0 ? "better" : good < 0 ? "worse" : "usual" };
     }),
@@ -73,7 +79,7 @@ export function worstSwing(game: Game): { from: number; to: number; change: numb
 /** Fixed rules over recorded events. They say what happened, not what caused the result. */
 export function eventFindings(game: Game): Finding[] {
   const found: Finding[] = [];
-  const costly = game.deaths.filter(death => death.objective);
+  const costly = game.deaths.filter(death => death.objective && death.objective.seconds >= OBJECTIVE_AFTER_SECONDS);
   if (costly.length) {
     const big = costly.find(death => /Baron|Elder/.test(death.objective!.name));
     const first = big ?? costly[0];
@@ -100,8 +106,9 @@ export function eventFindings(game: Game): Finding[] {
     title: `Your team led by ${thousands(peak.team)} and lost`,
     detail: `The lead peaked at ${clock(peak.at)}. ${swingText}`.trim(),
   });
-  else if (swingText) found.push({
-    code: "swing", weight: inSwing ? 3 : 1.5, at: swing!.from,
+  // Nearly every game has a bad stretch. It is worth a look when the player died in it.
+  else if (swingText && inSwing) found.push({
+    code: "swing", weight: 3, at: swing!.from,
     title: `The gold turned against you at ${clock(swing!.from)}`, detail: swingText,
   });
 
@@ -116,16 +123,8 @@ export function eventFindings(game: Game): Finding[] {
     });
   }
 
-  const bounties = game.deaths.filter(death => death.bounty > 0);
-  const bounty = bounties.reduce((total, death) => total + death.bounty, 0);
-  if (bounty >= 300) found.push({
-    code: "bounty", weight: 2 + bounty / 700, at: bounties[0].at,
-    title: `Your deaths gave away ${bounty} shutdown gold`,
-    detail: `At ${bounties.map(death => clock(death.at)).join(", ")}.`,
-  });
-
   const zones = new Map<string, number[]>();
-  for (const { zone, at } of game.deaths) if (zone) zones.set(zone, [...zones.get(zone) ?? [], at]);
+  for (const { zone, at } of game.deaths) if (zone && zone !== OWN_LANE[game.role]) zones.set(zone, [...zones.get(zone) ?? [], at]);
   const [zone] = [...zones].sort((a, b) => b[1].length - a[1].length);
   if (zone && zone[1].length >= 3) found.push({
     code: "zone", weight: 0.5 + zone[1].length / 2, at: zone[1][0],
@@ -135,11 +134,16 @@ export function eventFindings(game: Game): Finding[] {
   return found;
 }
 
-export const METRIC_NAMES: Record<MetricKey, string> = {
+const METRIC_NAMES: Record<MetricKey, string> = {
   gold10: "Lane gold at 10", gold15: "Lane gold at 15", csPerMinute: "CS per minute",
   earlyDeaths: "Deaths before 10", deaths: "Deaths", killParticipation: "Kill participation",
   damageShare: "Share of team damage", visionPerMinute: "Vision per minute",
 };
+/** Junglers have no lane, so their leads are against the enemy jungler. */
+export function metricName(key: MetricKey, role: Game["role"]): string {
+  if (role !== "JUNGLE" || (key !== "gold10" && key !== "gold15")) return METRIC_NAMES[key];
+  return `Gold against enemy jungler at ${key === "gold10" ? 10 : 15}`;
+}
 export function show(key: MetricKey, value: number | null): string {
   if (value === null) return "Not available";
   if (key === "gold10" || key === "gold15") return `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(Math.round(value))}`;
@@ -159,7 +163,7 @@ export function assess(game: Game, games: Game[]) {
     .filter((metric, _, all) => !(metric.key === "gold15" && all.some(other => other.key === "gold10")))
     .map(({ key, value, usual }): Finding => ({
       code: key, weight: METRIC_WEIGHT[key] ?? 1.8, at: null,
-      title: `${METRIC_NAMES[key]}: ${show(key, value)}`,
+      title: `${metricName(key, game.role)}: ${show(key, value)}`,
       detail: `${verdict === "better" ? "Better" : "Worse"} than most of your games. Your usual is ${show(key, usual!.mid)}.`,
     }));
   const rank = (all: Finding[], count: number) => all.sort((a, b) => b.weight - a.weight).slice(0, count);

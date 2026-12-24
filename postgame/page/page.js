@@ -66,7 +66,7 @@ function chart(parent, game, key, name, height) {
 
 function charts(parent, game) {
   const box = make("div", null, parent, "charts");
-  const drawn = [chart(box, game, "team", "Your team's gold lead", 230), chart(box, game, "lane", "Your lead over your lane opponent", 180)].filter(Boolean);
+  const drawn = [chart(box, game, "team", "Your team's gold lead", 230), chart(box, game, "lane", game.leadName, 180)].filter(Boolean);
   if (!drawn.length) return box.remove();
   const tip = make("div", null, box, "tip");
   tip.hidden = true;
@@ -77,7 +77,7 @@ function charts(parent, game) {
     const p = game.curve[index];
     tip.replaceChildren();
     make("div", minute(p.at), tip, "quiet");
-    for (const [label, value] of [["team", p.team], ["lane", p.lane]]) {
+    for (const [label, value] of [["team", p.team], ["you", p.lane]]) {
       const row = make("div", null, tip);
       make("b", gold(value), row);
       row.append(" " + label);
@@ -115,7 +115,7 @@ function charts(parent, game) {
   }
   const more = make("details", null, parent);
   make("summary", "Gold leads as a table", more);
-  table(more, [["Time"], ["Team", "num"], ["Lane", "num"]], game.curve.map(p => [[minute(p.at)], [gold(p.team)], [gold(p.lane)]]));
+  table(more, [["Time"], ["Team", "num"], ["You", "num"]], game.curve.map(p => [[minute(p.at)], [gold(p.team)], [gold(p.lane)]]));
 }
 
 function findings(parent, title, list, tag) {
@@ -129,7 +129,7 @@ function findings(parent, title, list, tag) {
   }
 }
 
-const WORDS = { better: "Better", worse: "Worse", usual: "Usual" };
+const WORDS = { better: "Better", worse: "Worse", usual: "Usual", close: "Close to usual" };
 function show(game) {
   main.replaceChildren();
   const top = make("div", null, main, "top");

@@ -48,7 +48,7 @@ Exports omit account and match identifiers, but timestamps, selected filters, re
 
 ## Game review
 
-`npm run review` downloads your last 30 Ranked Solo/Duo games and writes one local page that reviews each of them. On Windows, `postgame\ClimbLoop-Review.cmd` does the same and opens the page. Add your Riot ID to `.env.local` next to `RIOT_API_KEY`:
+`npm run review` downloads your last 30 Ranked Solo/Duo games and writes one local page that reviews each of them. On Windows, `postgame\ClimbLoop-Review.cmd` does the same and opens the page. It also reads the key from a `ClimbLoop` folder next to this one, for a separate checkout. Add your Riot ID to `.env.local` next to `RIOT_API_KEY`:
 
 ```dotenv
 CLIMBLOOP_RIOT_ID="Name#TAG"

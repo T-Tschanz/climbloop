@@ -60,7 +60,7 @@ test("a game is compared with other games only, and needs enough of them", () =>
 test("a gap too small to notice is usual even outside a narrow range", () => {
   const others = [1, 2, 3, 4, 5].map(index => game({ index, cs: 7 }));
   const verdict = (cs: number) => compare(game({ cs }), others).metrics.find(metric => metric.key === "csPerMinute")!.verdict;
-  assert.deepEqual([verdict(7.2), verdict(7.6), verdict(6.4)], ["usual", "better", "worse"]);
+  assert.deepEqual([verdict(7.2), verdict(7.6), verdict(6.4)], ["close", "better", "worse"]);
 });
 
 test("fewer deaths count as better", () => {
@@ -86,6 +86,20 @@ test("a thrown lead names the peak and the worst three minutes", () => {
   assert.ok(!found.some(f => f.code === "swing"));
   assert.match(found.find(f => f.code === "objective")!.title, /Baron 43 seconds/);
   assert.equal(assess(read, [read]).improve.length, 3);
+});
+
+test("findings leave out what would mislead", () => {
+  const codes = (plan: Partial<DemoPlan>) => eventFindings(game(plan)).map(finding => finding.code);
+  const objective = (gap: number) => codes({ deaths: [{ at: 1_200_000 }],
+    objectives: [{ at: 1_200_000 + gap, type: "DRAGON", ours: false }] });
+  assert.deepEqual([objective(4000), objective(20_000), objective(80_000)], [[], ["objective"], []]);
+  const drop = (minute: number) => minute < 20 ? 0 : -4000;
+  assert.deepEqual(codes({ team: drop }), []);
+  assert.deepEqual(codes({ team: drop, deaths: [{ at: 1_170_000 }] }), ["swing"]);
+  const spots = (x: number, y: number) => [900_000, 1_000_000, 1_100_000].map(at => ({ at, x, y }));
+  assert.deepEqual(codes({ deaths: spots(7000, 7000) }), []);
+  assert.deepEqual(codes({ deaths: spots(9800, 5200) }), ["zone"]);
+  assert.deepEqual(codes({ deaths: [{ at: 1_200_000, bounty: 900 }] }), []);
 });
 
 test("patterns need three games and count wins on both sides", () => {

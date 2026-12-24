@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { assess, clock, METRIC_NAMES, patterns, show, type FindingCode, type Pattern } from "./assess";
+import { assess, clock, metricName, patterns, show, type FindingCode, type Pattern } from "./assess";
 import type { Death, Game } from "./game";
 import { build, type Names } from "./names";
 
@@ -11,10 +11,9 @@ const KIND: Record<Death["kind"], string> = {
 const PATTERN: Partial<Record<FindingCode, string>> = {
   objective: "The enemy took a major objective soon after you died",
   lead: "Your team led by 3k gold or more and lost",
-  swing: "Your team lost 2.5k gold or more within three minutes",
+  swing: "Your team lost 3.5k gold or more in a three-minute stretch where you died",
   early: "You died twice or more before 10 minutes",
-  bounty: "Your deaths gave away 300 or more shutdown gold",
-  zone: "You died three or more times in the same area",
+  zone: "You died three or more times in the same area outside your lane",
 };
 
 function patternDetail({ code, games, wins, restGames, restWins }: Pattern): string {
@@ -27,7 +26,7 @@ function moments(game: Game) {
   return [
     ...game.deaths.map(death => ({
       at: death.at, what: "You died", tone: "death",
-      detail: [death.zone, KIND[death.kind], death.goldState === "unknown" ? "" : `${death.goldState} in lane gold`,
+      detail: [death.zone, KIND[death.kind], death.goldState === "unknown" ? "" : `${death.goldState} in gold`,
         death.bounty ? `${death.bounty} shutdown gold` : ""].filter(Boolean).join(", "),
     })),
     ...game.objectives.map(({ at, name, ours }) => ({
@@ -45,15 +44,17 @@ export function view(games: Game[], names: Map<string, Names>) {
       const patch = names.get(game.patch);
       const where = comparison.basis === "champion" ? `${game.champion} ${ROLE[game.role].toLowerCase()}` : ROLE[game.role].toLowerCase();
       return {
-        playedAt: game.playedAt, champion: game.champion, opponent: game.opponent, role: ROLE[game.role], won: game.won,
+        playedAt: game.playedAt, leadName: game.role === "JUNGLE" ? "Your lead over the enemy jungler" : "Your lead over your lane opponent",
+        champion: game.champion, opponent: game.opponent, role: ROLE[game.role], won: game.won,
         score: `${game.score.kills} / ${game.score.deaths} / ${game.score.assists}`,
         length: clock(game.minutes * 60_000), patch: game.patch,
         improve: improve.map(({ title, detail }) => ({ title, detail })),
         good: good.map(({ title, detail }) => ({ title, detail })),
-        basis: comparison.basis ? `Usual means the middle half of your ${comparison.games} other ${where} games here.`
+        basis: comparison.basis ? `Usual means the middle half of your ${comparison.games} other ${where} games here` +
+          (comparison.basis === "role" && comparison.champions > 1 ? `, across ${comparison.champions} champions.` : ".")
           : `Only ${comparison.games} other ${where} games are here, too few to say what is usual for you.`,
         metrics: comparison.metrics.map(({ key, value, usual, verdict }) => ({
-          name: METRIC_NAMES[key], value: show(key, value), verdict,
+          name: metricName(key, game.role), value: show(key, value), verdict,
           usual: usual ? `${show(key, usual.low)} to ${show(key, usual.high)}` : "Too few games" })),
         hasTimeline: game.hasTimeline, curve: game.curve, deaths: game.deaths.map(({ at }) => at), moments: moments(game),
         keystone: game.keystone === null ? null : patch?.runes[game.keystone] ?? null,
