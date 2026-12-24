@@ -44,6 +44,15 @@ test("kills keep the victim, area, help and the objective that followed", () => 
   assert.equal(view([{ ...read, kills: undefined }], new Map()).games[0].kills, null);
 });
 
+test("an objective after several kills counts once", () => {
+  const good = (objectives: number[]) => assess(game({ kills: [{ at: 1_746_000 }, { at: 1_755_000 }],
+    objectives: objectives.map(at => ({ at, type: "BARON_NASHOR", ours: true })) }), []).good[0].detail;
+  assert.doesNotMatch(good([1_775_400]), /other/);
+  const two = game({ kills: [{ at: 1_200_000 }, { at: 1_755_000 }], objectives: [
+    { at: 1_220_000, type: "DRAGON", ours: true }, { at: 1_775_000, type: "BARON_NASHOR", ours: true }] });
+  assert.match(assess(two, []).good[0].detail, /1 other objective also followed your kills/);
+});
+
 test("leads are from the player's side when they play red", () => {
   const { id, detail, timeline } = demoGame({ index: 0, won: false, team: m => m * 100, laneGold: 300 });
   const red = readGame(id, detail, timeline, "other-7")!;

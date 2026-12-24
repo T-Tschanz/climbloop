@@ -91,12 +91,14 @@ function conversion(game: Game): Finding[] {
   const useful = (game.kills ?? []).filter(followed);
   if (!useful.length) return [];
   const best = useful.find(kill => /Baron|Elder/.test(kill.objective!.name)) ?? useful[0];
-  const more = useful.length - 1;
+  // Several kills can come before the same objective. Count it once.
+  const falls = useful.map(kill => kill.at + kill.objective!.seconds * 1000).sort((a, b) => a - b);
+  const more = falls.filter((at, i) => i > 0 && at - falls[i - 1] > 1500).length;
   return [{
-    code: "conversion", weight: 2 + useful.length / 2, at: best.at,
+    code: "conversion", weight: 2.5 + more / 2, at: best.at,
     title: `Your team took ${best.objective!.name} ${best.objective!.seconds} seconds after your kill`,
     detail: `You killed ${best.victim} at ${clock(best.at)}.` +
-      (more ? ` An objective also followed ${plural(more, "other kill")}.` : ""),
+      (more ? ` ${plural(more, "other objective")} also followed your kills.` : ""),
   }];
 }
 

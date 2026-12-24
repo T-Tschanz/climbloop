@@ -8,6 +8,10 @@ const KIND: Record<Death["kind"], string> = {
   gank: "likely gank", caught: "caught with little help nearby", rotation: "while moving around the map",
   teamfight: "teamfight", other: "",
 };
+const GOLD: Record<Death["goldState"], string> = {
+  ahead: "ahead of your opponent in gold", even: "level with your opponent in gold",
+  behind: "behind your opponent in gold", unknown: "",
+};
 const PATTERN: Partial<Record<FindingCode, string>> = {
   objective: "The enemy took a major objective soon after you died",
   lead: "Your team led by 3k gold or more and lost",
@@ -26,7 +30,7 @@ function moments(game: Game) {
   return [
     ...game.deaths.map(death => ({
       at: death.at, what: "You died", tone: "death",
-      detail: [death.zone, KIND[death.kind], death.goldState === "unknown" ? "" : `${death.goldState} in gold`,
+      detail: [death.zone, KIND[death.kind], GOLD[death.goldState],
         death.bounty ? `${death.bounty} shutdown gold` : ""].filter(Boolean).join(", "),
     })),
     ...game.objectives.map(({ at, name, ours }) => ({
