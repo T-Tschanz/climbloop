@@ -75,3 +75,9 @@ test("the review page cannot be broken by names", () => {
   assert.equal(html.match(/<\/script>/g)?.length, 2);
   assert.match(html, /Jinx\\u003c/);
 });
+
+test("the review page says that World Atlas is missing for supports only", () => {
+  const html = (role: "SUPPORT" | "BOTTOM") => reviewPage(buildOptions(rows(60, { role, ...full }), "16.24", data), data);
+  assert.match(html("SUPPORT"), /World Atlas is not in the match data/);
+  assert.doesNotMatch(html("BOTTOM"), /World Atlas/);
+});
