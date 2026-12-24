@@ -9,7 +9,7 @@ import { readGame, type Game } from "../postgame/game";
 import { build } from "../postgame/names";
 import { reviewPage, view } from "../postgame/page";
 import { GameStore } from "../postgame/store";
-import { parseRiotId, sync } from "../postgame/sync";
+import { parseRiotId, sync, waitForGame } from "../postgame/sync";
 
 function game(plan: Partial<DemoPlan> = {}): Game {
   const { id, detail, timeline } = demoGame({ index: 0, won: true, team: () => 0, ...plan });
@@ -200,6 +200,34 @@ test("sync downloads each game once and never stores the account", async () => {
     const upgraded = new GameStore(folder);
     assert.equal(await sync(options, { client, store: upgraded }), 0);
     assert.ok(upgraded.games().every(saved => saved.kills));
+  } finally { rmSync(folder, { recursive: true }); }
+});
+
+test("after a game, the review waits for that game and its timeline", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "climbloop-review-"));
+  try {
+    const [latest, older] = demoGames();
+    let now = Date.parse(readGame(latest.id, latest.detail, latest.timeline, DEMO_PUUID)!.playedAt) + 34 * 60_000 + 5000;
+    let checks = 0;
+    const clock = { now: () => now, sleep: async (ms: number) => { now += ms; checks++; } };
+    // An older unsaved game first, then the new game without a timeline, then all of it.
+    const client = (last: number) => ({ async get(_: string, path: string): Promise<unknown> {
+      const step = Math.min(checks, last);
+      if (path.includes("/accounts/")) return { puuid: DEMO_PUUID };
+      if (path.includes("/ids?")) return step ? [latest.id, older.id] : [older.id];
+      const found = path.includes(`${latest.id}/`) || path.endsWith(latest.id) ? latest : older;
+      if (!path.endsWith("/timeline")) return found.detail;
+      return found === latest && step < 2 ? null : found.timeline;
+    } });
+    const options = { riotId: "A#B", platform: "na1" as const, count: 20 };
+    const store = new GameStore(folder);
+    assert.equal(await waitForGame(options, { client: client(9), store }, clock), true);
+    assert.equal(checks, 2);
+    assert.equal(store.games()[0].hasTimeline, true);
+    checks = 0;
+    now += 3 * 3_600_000;
+    assert.equal(await waitForGame(options, { client: client(9), store }, clock), false);
+    assert.equal(checks, 24);
   } finally { rmSync(folder, { recursive: true }); }
 });
 

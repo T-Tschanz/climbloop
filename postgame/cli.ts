@@ -10,7 +10,7 @@ import { readGame, type Game } from "./game";
 import { namesFor, type Names } from "./names";
 import { reviewPage } from "./page";
 import { GameStore } from "./store";
-import { parseRiotId, sync } from "./sync";
+import { parseRiotId, sync, waitForGame } from "./sync";
 
 const { values } = parseArgs({ options: {
   "riot-id": { type: "string" },
@@ -19,6 +19,8 @@ const { values } = parseArgs({ options: {
   env: { type: "string", multiple: true, default: [".env.local"] },
   demo: { type: "boolean", default: false },
   open: { type: "boolean", default: false },
+  // For the draft window: wait for the game that just ended, then open the page.
+  "after-game": { type: "boolean", default: false },
 } });
 
 async function save(folder: string, games: Game[], options: { label: string; note?: string }) {
@@ -28,7 +30,7 @@ async function save(folder: string, games: Game[], options: { label: string; not
   const file = resolve(folder, "review.html");
   writeFileSync(file, reviewPage(games, names, options));
   console.log(`Review of ${games.length} games saved to ${file}`);
-  if (values.open && process.platform === "win32") spawn("explorer.exe", [file], { detached: true, stdio: "ignore" }).unref();
+  if ((values.open || values["after-game"]) && process.platform === "win32") spawn("explorer.exe", [file], { detached: true, stdio: "ignore" }).unref();
 }
 
 async function main() {
@@ -54,9 +56,18 @@ async function main() {
   const store = new GameStore(join(root, `${platform}-${encodeURIComponent(`${name}-${tag}`.toLowerCase())}`));
   let note: string | undefined;
   try {
-    const added = await sync({ riotId, platform, count }, { client: new PacedClient(key), store,
-      progress: (done, total) => { if (done % 5 === 0 || done === total) console.log(`${done}/${total} games read`); } });
-    console.log(added ? `${added} new games.` : "No new games.");
+    const tools = { client: new PacedClient(key), store, progress: (done: number, total: number) => {
+      if (done % 5 === 0 || done === total) console.log(`${done}/${total} games read`);
+    } };
+    if (values["after-game"]) {
+      if (!await waitForGame({ riotId, platform, count }, tools)) {
+        note = "Riot has not published your last game. Remakes and games under 10 minutes are never listed here.";
+        console.log(note);
+      }
+    } else {
+      const added = await sync({ riotId, platform, count }, tools);
+      console.log(added ? `${added} new games.` : "No new games.");
+    }
   } catch (error) {
     if (!store.games().length) throw error;
     // Saved games are still worth showing, but never as if they were up to date.

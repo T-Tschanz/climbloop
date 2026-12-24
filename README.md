@@ -54,7 +54,7 @@ Exports omit account and match identifiers, but timestamps, selected filters, re
 CLIMBLOOP_RIOT_ID="Name#TAG"
 ```
 
-Each game shows up to three things to look at first, what went well, the team and lane gold leads, your kills and what followed them, your deaths with the objectives around them, your build, and how the game compares with your usual. `--games 50` reads more games, `--platform euw1` changes the server, and `--demo` shows invented games without a key.
+Each game shows up to three things to look at first, what went well, the team and lane gold leads, your kills and what followed them, your deaths with the objectives around them, your build, and how the game compares with your usual. `--games 50` reads more games, `--platform euw1` changes the server, and `--demo` shows invented games without a key. `--after-game` waits up to 12 minutes for the game that just ended, then opens the page.
 
 - Usual is the middle half of your other games on that champion and role when there are eight, otherwise in that role when there are five. Below that the page says there are too few.
 - Findings are fixed rules over recorded events. They show what happened around a loss, not what caused it. The thresholds in `postgame/assess.ts` are hand-picked. Vision is not judged in games under 20 minutes.

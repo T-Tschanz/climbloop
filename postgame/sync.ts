@@ -1,9 +1,11 @@
-import type { PacedClient } from "../collector/client";
+import { systemClock, type Clock, type PacedClient } from "../collector/client";
 import { RANKED_SOLO_QUEUE_ID, RIOT_PLATFORM_TO_REGION, type RiotMatchDto, type RiotPlatform, type RiotTimelineDto } from "../lib/riot-api";
 import { readGame } from "./game";
 import type { GameStore } from "./store";
 
 type Reader = Pick<PacedClient, "get">;
+type Options = { riotId: string; platform: RiotPlatform; count: number };
+type Tools = { client: Reader; store: GameStore; progress?: (done: number, total: number) => void };
 
 export function parseRiotId(value: string): { name: string; tag: string } {
   const [name, tag, ...rest] = value.split("#").map(part => part.trim());
@@ -13,8 +15,7 @@ export function parseRiotId(value: string): { name: string; tag: string } {
 
 /** Download the ranked solo games that are not saved yet. Returns how many were added. */
 export async function sync(
-  options: { riotId: string; platform: RiotPlatform; count: number },
-  { client, store, progress = () => {} }: { client: Reader; store: GameStore; progress?: (done: number, total: number) => void },
+  options: Options, { client, store, progress = () => {} }: Tools,
 ): Promise<number> {
   const { name, tag } = parseRiotId(options.riotId);
   const region = RIOT_PLATFORM_TO_REGION[options.platform];
@@ -41,4 +42,22 @@ export async function sync(
     progress(index + 1, missing.length);
   }
   return added;
+}
+
+const RECENT_MS = 10 * 60_000;
+const CHECK_EVERY_MS = 30_000;
+const GIVE_UP_MS = 12 * 60_000;
+
+/** Riot publishes a game, and then its timeline, a little after it ends. Check until the game
+ * that just finished is complete. False when it never appears, as with a remake. */
+export async function waitForGame(options: Options, tools: Tools, clock: Clock = systemClock): Promise<boolean> {
+  const called = clock.now();
+  for (;;) {
+    await sync(options, tools);
+    // Older games can be new to this PC too, so go by when the game ended.
+    if (tools.store.games().some(game => game.hasTimeline &&
+      Date.parse(game.playedAt) + game.minutes * 60_000 >= called - RECENT_MS)) return true;
+    if (clock.now() - called >= GIVE_UP_MS) return false;
+    await clock.sleep(CHECK_EVERY_MS);
+  }
 }
