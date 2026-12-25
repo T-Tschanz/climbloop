@@ -172,3 +172,20 @@ test("collects each match once, resumes and saves no identities", async () => {
     assert.equal(readFileSync(file, "utf8"), saved);
   } finally { rmSync(folder, { recursive: true, force: true }); }
 });
+
+test("revisits ladder pages until every listed player was sampled", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "climbloop-"));
+  try {
+    // Four divisions sample ten players each per pass, so one pass cannot reach all fifty.
+    const listed = Array.from({ length: 50 }, (_, i) => ({ puuid: `p${i}` }));
+    const fetcher: Fetch = async raw => {
+      const { pathname, searchParams } = new URL(raw);
+      if (pathname.includes("/entries/")) return Response.json(searchParams.get("page") === "1" ? listed : []);
+      if (pathname.endsWith("/ids")) return Response.json([`NA1_${pathname.split("/").at(-2)}`]);
+      return Response.json(match(pathname.split("/").at(-1)!));
+    };
+    const store = new MatchStore(folder);
+    const client = new PacedClient("key", fetcher, fakeClock());
+    assert.equal(await collect({ ...options, timelines: false }, { client, store, staticData }), 50);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+});

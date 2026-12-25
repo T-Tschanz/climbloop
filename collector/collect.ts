@@ -51,11 +51,18 @@ export async function collect(options: Options, deps: Deps): Promise<number> {
     ({ tier, division, lastPage: MAX_PAGE, used: new Set<number>() })));
   const players = new Set<string>();
   let added = 0;
+  let playersBeforePass = 0;
   const finished = () => added >= options.matches || deps.stopped?.() === true;
 
   while (!finished()) {
     const open = strata.filter(s => s.used.size < s.lastPage);
-    if (!open.length) break;
+    if (!open.length) {
+      // Each visit samples a few players per page, so go round again while that still finds new ones.
+      if (players.size === playersBeforePass) break;
+      playersBeforePass = players.size;
+      for (const stratum of strata) stratum.used.clear();
+      continue;
+    }
     for (const stratum of shuffle(open, random)) {
       if (finished()) break;
       const pages = Array.from({ length: stratum.lastPage }, (_, i) => i + 1).filter(p => !stratum.used.has(p));
