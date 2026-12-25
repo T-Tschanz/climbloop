@@ -28,8 +28,8 @@ export type Advice =
   | { state: 'none'; championId: number; role: Role }
   | { state: 'ready'; championId: number; role: Role; reviewed: boolean; patch: string; games: number; choices: Choice[] };
 export type CounterPick = {
-  championId: number; wins: number; games: number; // Against this opponent in this role.
-  enough: boolean;
+  championId: number; games: number; // Against this opponent in this role.
+  lead: number | null; // Estimated gold lead at 15 minutes. Null with too few games.
   played: number; // The player's own recent games on it in this role.
 };
 /** An enemy who may be the lane opponent. League does not say, so this is a guess. */
@@ -37,6 +37,7 @@ export type Opponent = { championId: number; likely: boolean; yours: CounterPick
 export type CounterAdvice =
   | { state: 'off' | 'missing' | 'waiting' | 'locked' }
   | { state: 'patch'; patch: string }
+  | { state: 'none'; role: Role } // Roles where matchups made no measurable difference.
   | { state: 'ready'; role: Role; reviewed: boolean; patch: string; matches: number; opponents: Opponent[] };
 export type View = { version: 1; simulated: boolean; status: Status; detail: string; draft: DraftView | null; change: Change | null; advice: Advice; counters: CounterAdvice };
 

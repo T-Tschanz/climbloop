@@ -162,17 +162,24 @@ function counterNote(counters: CounterAdvice): string {
     case 'missing': return 'No counterpicks file was found on this PC.';
     case 'patch': return `The counterpicks are for patch ${counters.patch}, so they are hidden in this draft.`;
     case 'waiting': return 'Options appear here when an enemy who may be in your role is picked.';
-    case 'ready': return `${ROLE[counters.role]} against ${ROLE[counters.role].toLowerCase()} on patch ${counters.patch}. ` +
-      'The opponent is a guess, and records this short can be luck.' + (counters.reviewed ? '' : ' Not approved yet.');
+    case 'none': return `Lane matchups made no measurable difference for ${ROLE[counters.role].toLowerCase()} in the collected games.`;
+    case 'ready': return 'Estimated gold lead over the lane opponent at 15 minutes, not the chance to win. ' +
+      `The opponent is a guess. Patch ${counters.patch}.` + (counters.reviewed ? '' : ' Not approved yet.');
     default: return '';
   }
+}
+
+/** Rounded to 50, because the estimate is not finer than that. */
+function goldLead(lead: number) {
+  const gold = Math.round(Math.abs(lead) / 50) * 50;
+  return gold ? `${gold} gold ${lead > 0 ? 'ahead' : 'behind'}` : 'About even';
 }
 
 function pick(p: CounterPick) {
   const row = node('li', 'entry');
   const label = node('span', 'text');
   label.append(node('span', '', nameOf(p.championId)),
-    node('small', '', p.enough ? `Won ${p.wins} of ${p.games} games` : `Too few games (${p.games})`));
+    node('small', '', p.lead === null ? `Too few games (${p.games})` : `${goldLead(p.lead)}, ${p.games} games`));
   row.append(picture(names.champions, p.championId, 'icon'), label);
   return row;
 }
@@ -207,7 +214,7 @@ function renderCounters(counters: CounterAdvice) {
   lists.append(
     column('Champions you play', current.yours.length ? current.yours.map(pick)
       : [node('li', 'quiet', `None available from your recent ${role} games`)]),
-    column('Others with a winning record', current.others.length ? current.others.map(pick)
+    column('Others usually ahead', current.others.length ? current.others.map(pick)
       : [node('li', 'quiet', 'None with enough games')]),
   );
   el('opponents').replaceChildren(tabs, lists);

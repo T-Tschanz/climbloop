@@ -21,6 +21,7 @@ const { values } = parseArgs({ options: {
   options: { type: 'string' },
   counters: { type: 'string' },
   demo: { type: 'boolean', default: false },
+  mid: { type: 'boolean', default: false },
   'no-window': { type: 'boolean', default: false },
 } });
 const outputs = join(root, 'outputs');
@@ -97,7 +98,7 @@ void (async () => {
 })();
 
 if (values.demo) {
-  const demo = new DemoSource();
+  const demo = new DemoSource(values.mid ? 'middle' : 'bottom');
   void demo.play();
   await companion.follow(demo);
 }

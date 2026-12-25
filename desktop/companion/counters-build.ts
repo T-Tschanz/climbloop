@@ -24,5 +24,5 @@ await mkdir(dirname(values.out), { recursive: true });
 await writeFile(values.out, JSON.stringify(file));
 const page = join(dirname(values.out), 'counters-review.html');
 await writeFile(page, countersPage(file, (await loadNames()).champions));
-console.log(`Counterpicks for patch ${patch} from ${file.matches} matches saved to ${values.out}`);
+console.log(`Counterpicks for patch ${patch} from ${file.matches} matches with lane gold saved to ${values.out}`);
 console.log('Review page: ' + page);

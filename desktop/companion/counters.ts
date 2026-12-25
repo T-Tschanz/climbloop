@@ -15,60 +15,83 @@ export const APPROVED_COUNTERS = join(root, 'outputs', 'approved-counters.json')
 const REVIEWS = join(root, '..', 'ClimbLoop-review', 'outputs', 'postgame');
 
 export const ROLES: Role[] = ['TOP', 'JUNGLE', 'MID', 'BOTTOM', 'SUPPORT'];
-export const MIN_GAMES = 20;
-/** Weight of the expected result, in games. In 8,105 matches on patch 16.24, results between lane
- * opponents varied barely more than chance, so a short record should hardly move the estimate. */
-const PRIOR_GAMES = 600;
-const OVERALL_PRIOR = 25;
-const MIN_ESTIMATE = 0.505;
+/** Games in the exact matchup before the panel says more than "too few games". */
+export const MIN_GAMES = 10;
+/** Only top and mid. `analysis/draft/lane-signal.mjs` on 9,842 matches of patch 16.24 found lane gold
+ * at 15 minutes depends on the matchup there, and found nothing beyond champion strength in the other
+ * roles. The number is how many games a matchup needs before its own record gets half the weight. */
+const HALF_TRUST = { TOP: 32, MID: 72 };
+type Lane = keyof typeof HALF_TRUST;
+const LANES = Object.keys(HALF_TRUST) as Lane[];
+const MIN_LEAD = 100;
+const MIN_LENGTH_MS = 5 * 60_000;
 const MIN_CHANCE = 0.15;
 const LIMIT = 4;
 
-/** [champion, wins, games] in one role. */
-type Overall = [number, number, number];
-/** [champion, opponent, wins for the first, games]. Each pair is stored once, lower id first. */
+/** [champion, opponent, games, estimated gold lead of the first at 15 minutes]. Lower id first. */
 type Pair = [number, number, number, number];
-export type RoleCounters = { champions: Overall[]; pairs: Pair[] };
 export type CountersFile = {
-  version: 1; status: 'unreviewed' | 'reviewed'; patch: string; matches: number;
-  roles: Record<Role, RoleCounters>;
+  version: 2; status: 'unreviewed' | 'reviewed'; patch: string;
+  matches: number; // With lane leads. Role counts use every match.
+  roles: Record<Role, [number, number][]>; // [champion, games]
+  lanes: Record<Lane, Pair[]>;
 };
-type Row = { championId: number; role: Role; won: boolean; patch: string };
+type Row = {
+  championId: number; role: Role; patch: string; start: number; end: number;
+  lead15?: { gold: number } | null; // Against the player in the same role.
+};
 export type Played = { champion: string; role: Role; games: number };
 
-/** Counts lane against lane from collected matches. Both players of a role in one match form a pair. */
-export function buildCounters(matches: Row[][], patch: string): CountersFile {
-  const roles = {} as CountersFile['roles'];
-  const kept = matches.filter(rows => rows.length === 10 && rows[0].patch === patch);
-  for (const role of ROLES) {
-    const champions = new Map<number, Overall>(), pairs = new Map<string, Pair>();
-    for (const rows of kept) {
-      const lane = rows.filter(row => row.role === role).sort((a, b) => a.championId - b.championId);
-      if (lane.length !== 2 || lane[0].won === lane[1].won) continue;
-      for (const { championId, won } of lane) {
-        const total = champions.get(championId) ?? [championId, 0, 0];
-        total[1] += Number(won);
-        total[2]++;
-        champions.set(championId, total);
-      }
-      const [a, b] = lane;
-      const key = `${a.championId}-${b.championId}`;
-      const pair = pairs.get(key) ?? [a.championId, b.championId, 0, 0];
-      pair[2] += Number(a.won);
-      pair[3]++;
-      pairs.set(key, pair);
-    }
-    roles[role] = { champions: [...champions.values()], pairs: [...pairs.values()] };
+type Game = { a: number; b: number; lead: number };
+/** How far ahead each champion usually is, allowing for the opponents they met. */
+function strengths(games: Game[]): Map<number, number> {
+  const ids = [...new Set(games.flatMap(g => [g.a, g.b]))];
+  const strength = new Map(ids.map(id => [id, 0]));
+  const faced = new Map(ids.map(id => [id, [] as { other: number; lead: number }[]]));
+  for (const { a, b, lead } of games) {
+    faced.get(a)!.push({ other: b, lead });
+    faced.get(b)!.push({ other: a, lead: -lead });
   }
-  return { version: 1, status: 'unreviewed', patch, matches: kept.length, roles };
+  for (let round = 0; round < 12; round++) for (const id of ids) {
+    const list = faced.get(id)!;
+    // Three imaginary even games keep rare champions near zero.
+    strength.set(id, list.reduce((sum, g) => sum + g.lead + strength.get(g.other)!, 0) / (list.length + 3));
+  }
+  return strength;
+}
+
+export function buildCounters(matches: Row[][], patch: string): CountersFile {
+  const kept = matches.filter(rows => rows.length === 10 && rows[0].patch === patch && rows[0].end - rows[0].start >= MIN_LENGTH_MS);
+  const roles = Object.fromEntries(ROLES.map(role => {
+    const games = new Map<number, number>();
+    for (const row of kept.flat()) if (row.role === role) games.set(row.championId, (games.get(row.championId) ?? 0) + 1);
+    return [role, [...games]];
+  })) as CountersFile['roles'];
+  const lanes = Object.fromEntries(LANES.map(role => {
+    const games = kept.flatMap((rows): Game[] => {
+      const [a, b] = rows.filter(row => row.role === role).sort((x, y) => x.championId - y.championId);
+      return a && b && typeof a.lead15?.gold === 'number' ? [{ a: a.championId, b: b.championId, lead: a.lead15.gold }] : [];
+    });
+    const strength = strengths(games);
+    const pairs = new Map<string, { a: number; b: number; games: number; extra: number }>();
+    for (const { a, b, lead } of games) {
+      const pair = pairs.get(a + '-' + b) ?? { a, b, games: 0, extra: 0 };
+      pair.games++;
+      pair.extra += lead - strength.get(a)! + strength.get(b)!;
+      pairs.set(a + '-' + b, pair);
+    }
+    return [role, [...pairs.values()].map(({ a, b, games: n, extra }): Pair =>
+      [a, b, n, Math.round(strength.get(a)! - strength.get(b)! + extra / (n + HALF_TRUST[role]))])];
+  })) as CountersFile['lanes'];
+  return { version: 2, status: 'unreviewed', patch, matches: kept.filter(rows => rows.some(row => row.lead15)).length, roles, lanes };
 }
 
 export function parseCounters(value: unknown): CountersFile {
   const file = value as CountersFile | null;
-  const counts = (rows: unknown, length: number) => Array.isArray(rows) && rows.every(row => Array.isArray(row) &&
-    row.length === length && row.every(n => Number.isSafeInteger(n) && n >= 0) && row[length - 2] <= row[length - 1]);
-  if (file?.version !== 1 || typeof file.patch !== 'string' || !Number.isSafeInteger(file.matches) ||
-      !ROLES.every(role => counts(file.roles?.[role]?.champions, 3) && counts(file.roles[role].pairs, 4))) {
+  const rows = (list: unknown, length: number) => Array.isArray(list) && list.every(row => Array.isArray(row) &&
+    row.length === length && row.every(Number.isSafeInteger) && row.slice(0, 3).every(n => n > 0));
+  if (file?.version !== 2 || typeof file.patch !== 'string' || !Number.isSafeInteger(file.matches) ||
+      !ROLES.every(role => rows(file.roles?.[role], 2)) || !LANES.every(role => rows(file.lanes?.[role], 4))) {
     throw new Error('Unrecognized counterpicks file');
   }
   return { ...file, status: file.status === 'reviewed' ? 'reviewed' : 'unreviewed' };
@@ -111,7 +134,7 @@ export function playedIn(role: Role, played: Played[], champions: Named): Map<nu
  * fill the five roles by how often each champion is played there. */
 export function chancesIn(role: Role, enemies: number[], file: CountersFile): number[] {
   const shares = enemies.map(id => {
-    const games = ROLES.map(r => file.roles[r].champions.find(c => c[0] === id)?.[2] ?? 0);
+    const games = ROLES.map(r => file.roles[r].find(c => c[0] === id)?.[1] ?? 0);
     const total = games.reduce((sum, n) => sum + n, 0);
     // The small addition keeps an unusual pick possible.
     return games.map(n => (n + 0.5) / (total + 2.5));
@@ -131,36 +154,27 @@ export function chancesIn(role: Role, enemies: number[], file: CountersFile): nu
   return weights.map(weight => sum ? weight / sum : 0);
 }
 
-const logit = (p: number) => Math.log(p / (1 - p));
-
-/** Every champion's record against one opponent in one role, best estimate first. The estimate
- * starts from how both champions do overall and moves toward their record as games add up. */
-export function recordsAgainst(opponent: number, { champions, pairs }: RoleCounters) {
-  const strength = new Map(champions.map(([id, wins, games]) =>
-    [id, logit((wins + OVERALL_PRIOR) / (games + 2 * OVERALL_PRIOR))]));
-  return pairs.filter(([a, b]) => a === opponent || b === opponent).map(([a, b, won, games]) => {
-    const championId = a === opponent ? b : a;
-    const wins = a === opponent ? games - won : won;
-    const expected = 1 / (1 + Math.exp((strength.get(opponent) ?? 0) - (strength.get(championId) ?? 0)));
-    return { championId, wins, games, estimate: (wins + PRIOR_GAMES * expected) / (games + PRIOR_GAMES) };
-  }).sort((x, y) => y.estimate - x.estimate || y.games - x.games);
+/** Every champion met by one opponent in one lane, largest estimated lead first. */
+export function recordsAgainst(opponent: number, pairs: Pair[]) {
+  return pairs.filter(([a, b]) => a === opponent || b === opponent)
+    .map(([a, b, games, lead]) => a === opponent ? { championId: b, games, lead: -lead } : { championId: a, games, lead })
+    .sort((x, y) => y.lead - x.lead || y.games - x.games);
 }
 
 type Matchup = ReturnType<typeof recordsAgainst>[number];
 const enough = (r: Matchup) => r.games >= MIN_GAMES;
-/** Both the estimate and the plain record have to favor the pick. */
-export const doesWell = (r: Matchup) => enough(r) && r.estimate >= MIN_ESTIMATE && r.wins * 2 > r.games;
+export const doesWell = (r: Matchup) => enough(r) && r.lead >= MIN_LEAD;
 
-function picksAgainst(opponent: number, data: RoleCounters, taken: Set<number>, played: Map<number, number>) {
-  const records = recordsAgainst(opponent, data).filter(r => !taken.has(r.championId));
-  const show = ({ championId, wins, games }: Matchup): CounterPick =>
-    ({ championId, wins, games, enough: games >= MIN_GAMES, played: played.get(championId) ?? 0 });
+function picksAgainst(opponent: number, pairs: Pair[], taken: Set<number>, played: Map<number, number>) {
+  const records = recordsAgainst(opponent, pairs).filter(r => !taken.has(r.championId));
+  const show = (r: Matchup): CounterPick =>
+    ({ championId: r.championId, games: r.games, lead: enough(r) ? r.lead : null, played: played.get(r.championId) ?? 0 });
   const known = new Map(records.map(r => [r.championId, r]));
   const yours = [...played.keys()].filter(id => !taken.has(id) && id !== opponent)
-    .map(championId => known.get(championId) ?? { championId, wins: 0, games: 0, estimate: 0 })
+    .map(championId => known.get(championId) ?? { championId, games: 0, lead: 0 })
     // A champion the player knows is listed whatever its record, so a bad matchup is visible too.
     .sort((a, b) => Number(enough(b)) - Number(enough(a)) ||
-      (enough(a) ? b.estimate - a.estimate : played.get(b.championId)! - played.get(a.championId)!));
+      (enough(a) ? b.lead - a.lead : played.get(b.championId)! - played.get(a.championId)!));
   return {
     yours: yours.slice(0, LIMIT).map(show),
     others: records.filter(r => !played.has(r.championId) && doesWell(r)).slice(0, LIMIT).map(show),
@@ -177,13 +191,14 @@ export function countersFor(file: CountersFile | null, draft: DraftView | null, 
   if (!draft || !you?.role) return { state: 'waiting' };
   if (you.championId) return { state: 'locked' };
   const { role } = you;
+  if (role !== 'TOP' && role !== 'MID') return { state: 'none', role };
   const enemies = draft.enemies.map(seat => seat.championId).filter(id => id > 0);
   const chances = chancesIn(role, enemies, file);
   const taken = new Set([...enemies, ...draft.allies.map(seat => seat.championId), ...draft.bans.allies, ...draft.bans.enemies]);
   const mine = playedIn(role, played, champions);
   const opponents = enemies.map((championId, index) => ({ championId, chance: chances[index] }))
     .filter(o => o.chance >= MIN_CHANCE).sort((a, b) => b.chance - a.chance).slice(0, 3)
-    .map(o => ({ championId: o.championId, likely: o.chance >= 0.7, ...picksAgainst(o.championId, file.roles[role], taken, mine) }));
+    .map(o => ({ championId: o.championId, likely: o.chance >= 0.7, ...picksAgainst(o.championId, file.lanes[role], taken, mine) }));
   if (!opponents.length) return { state: 'waiting' };
   return { state: 'ready', role, reviewed: file.status === 'reviewed', patch: file.patch, matches: file.matches, opponents };
 }
