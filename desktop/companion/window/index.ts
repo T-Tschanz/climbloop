@@ -1,5 +1,5 @@
 import type { Named, Names } from '../names';
-import type { Advice, Change, Choice, DraftView, Seat, Used, View } from '../view';
+import type { Advice, Change, Choice, CounterAdvice, CounterPick, DraftView, Seat, Used, View } from '../view';
 
 const el = (id: string) => document.getElementById(id)!;
 const ROLE = { TOP: 'Top', JUNGLE: 'Jungle', MID: 'Mid', BOTTOM: 'Bottom', SUPPORT: 'Support' };
@@ -163,6 +163,69 @@ function renderAdvice(advice: Advice) {
   el('choices').replaceChildren(tabs, details(advice.choices[selected.index], advice.role === 'SUPPORT'));
 }
 
+function counterNote(counters: CounterAdvice): string {
+  switch (counters.state) {
+    case 'missing': return 'No counterpicks file was found on this PC.';
+    case 'patch': return `The counterpicks are for patch ${counters.patch}, so they are hidden in this draft.`;
+    case 'waiting': return 'Options appear here when an enemy who may be in your role is picked.';
+    case 'none': return `Lane matchups made no measurable difference for ${ROLE[counters.role].toLowerCase()} in the collected games.`;
+    case 'ready': return 'Estimated gold lead over the lane opponent at 15 minutes, not the chance to win. ' +
+      `The opponent is a guess. Patch ${counters.patch}.` + (counters.reviewed ? '' : ' Not approved yet.');
+    default: return '';
+  }
+}
+
+/** Rounded to 50, because the estimate is not finer than that. */
+function goldLead(lead: number) {
+  const gold = Math.round(Math.abs(lead) / 50) * 50;
+  return gold ? `${gold} gold ${lead > 0 ? 'ahead' : 'behind'}` : 'About even';
+}
+
+function pick(p: CounterPick) {
+  const row = node('li', 'entry');
+  const label = node('span', 'text');
+  label.append(node('span', '', nameOf(p.championId)),
+    node('small', '', p.lead === null ? `Too few games (${p.games})` : `${goldLead(p.lead)}, ${p.games} games`));
+  row.append(picture(names.champions, p.championId, 'icon'), label);
+  return row;
+}
+
+let countersShown = '';
+let opponent = 0;
+/** Redrawn only when it changes, like the options below it. */
+function renderCounters(counters: CounterAdvice) {
+  text('counters-note', counterNote(counters));
+  // A chosen enemy stays selected while they are still a possible opponent.
+  const current = counters.state === 'ready' ? counters.opponents.find(o => o.championId === opponent) ?? counters.opponents[0] : null;
+  const state = JSON.stringify([counters, current?.championId]);
+  if (state === countersShown) return;
+  countersShown = state;
+  if (counters.state !== 'ready' || !current) return el('opponents').replaceChildren();
+  const role = ROLE[counters.role].toLowerCase();
+  const tabs = node('div', 'tabs');
+  tabs.append(...counters.opponents.map((o, index) => {
+    const button = node('button', 'tab');
+    button.setAttribute('aria-pressed', String(o === current));
+    const label = node('span', 'text');
+    label.append(node('strong', '', nameOf(o.championId)), node('small', '', `${o.likely ? 'Likely' : 'Maybe'} ${role}`));
+    button.append(portrait(o.championId), label);
+    button.onclick = () => {
+      opponent = o.championId;
+      renderCounters(counters);
+      el('opponents').querySelectorAll('button')[index].focus();
+    };
+    return button;
+  }));
+  const lists = node('div', 'matchups');
+  lists.append(
+    column('Champions you play', current.yours.length ? current.yours.map(pick)
+      : [node('li', 'quiet', `None available from your recent ${role} games`)]),
+    column('Others usually ahead', current.others.length ? current.others.map(pick)
+      : [node('li', 'quiet', 'None with enough games')]),
+  );
+  el('opponents').replaceChildren(tabs, lists);
+}
+
 function text(id: string, value: string) {
   // Unchanged text is left alone so screen readers do not repeat it.
   if (el(id).textContent !== value) el(id).textContent = value;
@@ -196,12 +259,15 @@ function render() {
     deadline = null;
   }
   el('advice').hidden = !online || !view;
+  // Only useful before the player locks in. The options panel takes over from there.
+  el('counters').hidden = !draft || view!.counters.state === 'off' || view!.counters.state === 'locked';
+  if (draft) renderCounters(view!.counters);
   if (online && view) renderAdvice(view.advice);
   tick();
 }
 
 const events = new EventSource('/events' + location.search);
-events.addEventListener('names', event => { names = JSON.parse(event.data); shown = ''; render(); });
+events.addEventListener('names', event => { names = JSON.parse(event.data); shown = ''; countersShown = ''; render(); });
 events.addEventListener('view', event => {
   view = JSON.parse(event.data) as View;
   online = true;

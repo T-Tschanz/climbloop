@@ -7,8 +7,9 @@ import { parseArgs } from 'node:util';
 import { assertPublicV1 } from '../../lib/draft/contracts';
 import { LocalClient, parseLock } from '../client/local';
 import { verifyLeague } from '../client/owner';
+import { loadCounters, loadPlayed } from './counters';
 import { DemoSource } from './demo';
-import { Companion } from './follow';
+import { Companion, type CounterData } from './follow';
 import { loadNames, type Names } from './names';
 import { loadOptions } from './options';
 import { GameWatch, startReview } from './review';
@@ -18,7 +19,9 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const { values } = parseArgs({ options: {
   league: { type: 'string', default: 'C:\\Riot Games\\League of Legends' },
   options: { type: 'string' },
+  counters: { type: 'string' },
   demo: { type: 'boolean', default: false },
+  mid: { type: 'boolean', default: false },
   'no-window': { type: 'boolean', default: false },
 } });
 const outputs = join(root, 'outputs');
@@ -56,6 +59,13 @@ const options = await loadOptions(values.options).catch(error => {
   console.log('Rune and item options could not be read: ' + (error as Error).message);
   return null;
 });
+const counters: CounterData = {
+  file: await loadCounters(values.counters).catch(error => {
+    console.log('Counterpicks could not be read: ' + (error as Error).message);
+    return null;
+  }),
+  played: await loadPlayed(), champions: {},
+};
 const games = values.demo ? null : new GameWatch(() => {
   // The review program sits in its own folder beside this one.
   const started = startReview(join(root, '..', 'ClimbLoop-review'), join(outputs, 'post-game-review.log'));
@@ -66,7 +76,7 @@ const companion = new Companion(() => {
   const view = companion.view();
   assertPublicV1(view);
   server.push('view', view);
-}, record, values.demo, options, games);
+}, record, values.demo, options, games, counters);
 const server = await serve(() => ({ names, view: companion.view() }), async () => {
   console.log('Window closed.');
   await writes;
@@ -80,13 +90,15 @@ void (async () => {
   for (;;) {
     try {
       names = await loadNames();
-      return server.push('names', names);
+      counters.champions = names.champions;
+      server.push('names', names);
+      return server.push('view', companion.view());
     } catch { await pause(30_000); }
   }
 })();
 
 if (values.demo) {
-  const demo = new DemoSource();
+  const demo = new DemoSource(values.mid ? 'middle' : 'bottom');
   void demo.play();
   await companion.follow(demo);
 }
