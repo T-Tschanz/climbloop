@@ -59,7 +59,7 @@ New rows also keep each player's gold, CS and XP lead over the same-role opponen
 
 The second command writes `report.json` with champion, keystone, full rune page and first-item results by role and patch, plus `cohort.json` for `analysis.draft.aggregate` and `analysis.draft.evaluate`. Output stays in the ignored `outputs/` folder. Player identities and match IDs are never saved; match keys are salted hashes.
 
-`npm run stats:options` turns the same folder into `options.json` and `options-review.html`. Each champion and role with at least 50 games gets up to three keystones, ordered by popularity, each with the most-played exact rune page. Item steps appear only where collected games support them. Games collected before starting items, boots and later items were recorded contribute only their first item. The file is marked `unreviewed`, and the draft engine refuses unreviewed catalogs.
+`npm run stats:options` turns the same folder into `options.json` and `options-review.html`. Each champion and role with at least 50 games gets up to three keystones, ordered by popularity, each with the most-played exact rune page. Games under five minutes are left out. Item steps appear only where collected games support them. Games collected before starting items, boots and later items were recorded contribute only their first item. The file is marked `unreviewed`, and the draft engine refuses unreviewed catalogs.
 
 - Tiers describe the sampled player. Other players in the same game can have a different rank.
 - Results are observational. First items count only players who finished one, which favours players who were already doing well.

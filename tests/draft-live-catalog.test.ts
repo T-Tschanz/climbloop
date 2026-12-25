@@ -20,7 +20,7 @@ const page = (keystone: number, shard = 5008) => `8000-8200-${keystone}-8009-910
 let next = 0;
 function rows(count: number, changes: Partial<PopulationRow> = {}): PopulationRow[] {
   return Array.from({ length: count }, (_, i) => ({
-    match: `m${next++}`, slot: 1, start: 1000 + i, end: 2000 + i, patch: "16.24", queue: 420, source: "authorized",
+    match: `m${next++}`, slot: 1, start: 1000 + i, end: 1_801_000 + i, patch: "16.24", queue: 420, source: "authorized",
     championId: 222, role: "BOTTOM", enemies: [1, 2, 3, 4, 5], won: i % 2 === 0, candidateId: page(8008), firstItem: 3031,
     ...changes,
   }));
@@ -37,7 +37,8 @@ test("maps a patch only to its own static release", () => {
 
 test("orders options by popularity and leaves out thin evidence", () => {
   const file = buildOptions([...rows(40, { won: false, ...full }), ...rows(20, { candidateId: page(8021), won: true }),
-    ...rows(49, { role: "MID" }), ...rows(90, { patch: "16.23" })], "16.24", data);
+    ...rows(49, { role: "MID" }), ...rows(90, { patch: "16.23" }),
+    ...rows(30, { end: 200_000 })], "16.24", data);
   assert.equal(file.status, "unreviewed");
   assert.equal(file.uncovered, 1);
   assert.deepEqual(file.groups[0].options.map(o => [o.keystone, o.counts.games]), [[8008, 40], [8021, 20]]);
