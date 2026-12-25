@@ -1,0 +1,19 @@
+{"id":"F01","result":"accepted","evidence":"1981b95 · schema rejection and negative discovery check"}
+{"id":"F02","result":"accepted","evidence":"1981b95 · twelve golden frames"}
+{"id":"C01","result":"accepted","evidence":"09e90f7 · session boundaries, locks and expiry"}
+{"id":"K01","result":"accepted","evidence":"c850397 · fixture-only page and shop validation"}
+{"id":"E01","result":"accepted","evidence":"744d8a8 · optional private evidence with privacy tests"}
+{"id":"C02","result":"accepted","evidence":"09e90f7 + c850397 · injected reader and replay only. No installed transport"}
+{"id":"K02","result":"accepted","evidence":"c850397 · allied and opponent change tests"}
+{"id":"E02","result":"accepted","evidence":"744d8a8 · strict pre-purchase time, undo and recipe tests"}
+{"id":"D01","result":"accepted","evidence":"c850397 · offline CLI and stale choice regression"}
+{"id":"E03","result":"accepted","evidence":"7a294c6 · normalized importer and fixture coverage"}
+{"id":"E04","result":"accepted","evidence":"7a294c6 · synthetic pack, uncertainty and separate first item report"}
+{"id":"K03","result":"accepted","evidence":"5430add · Python golden pack parity and reviewed pack guard"}
+{"id":"E05","result":"accepted","evidence":"7a294c6 · chronological evaluation with synthetic holdout only"}
+{"id":"U01","result":"partial","evidence":"c653f9a · standalone renderer works under unit harness. Isolated Windows shell and real event-to-paint timing pending"}
+{"id":"I01","result":"accepted","evidence":"c653f9a · revision, account, one-time confirmation and deadline tests"}
+{"id":"I02","result":"accepted","evidence":"5430add · fake rune import readback and capacity tests"}
+{"id":"I03","result":"accepted","evidence":"5430add · fake item merge and concurrent edit tests"}
+{"id":"I04","result":"partial","evidence":"c653f9a · renderer uses in-memory simulator. Packaged desktop IPC pending U01"}
+{"id":"P01","result":"partial","evidence":"5430add · local review API and synthetic tests. Shell integration pending I04"}

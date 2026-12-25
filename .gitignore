@@ -46,3 +46,7 @@ next-env.d.ts
 # Python analysis artifacts
 __pycache__/
 *.py[cod]
+
+# Windows draft preview
+/desktop/node_modules/
+/desktop/dist/

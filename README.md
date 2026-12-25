@@ -1,5 +1,7 @@
 # ClimbLoop
 
+An [offline draft replay](desktop/README.md) demonstrates champion-select analysis and simulated imports. Run `npm run draft:preview` after installing dependencies. This pilot uses synthetic data and is isolated from the hosted coach.
+
 ClimbLoop is a personal League of Legends ranked coach. It turns a player's recent Ranked Solo/Duo matches into a focused champion pool, role recommendation, personal matchup watchlist, and timeline-derived death review.
 
 The current private deployment is available at [climbloop-ranked-coach.tsquared014.chatgpt.site](https://climbloop-ranked-coach.tsquared014.chatgpt.site/). The live Riot analytics baseline was introduced in `faeb9ad`.
@@ -43,6 +45,25 @@ python analysis/analyze.py "C:/path/to/climbloop-riot-analysis.json"
 ```
 
 Exports omit account and match identifiers, but timestamps, selected filters, reference-cohort counts and performance evidence can still be personal. Review before sharing. Older device caches lack explorer rows; sync again to populate them. The current scope is exploratory analysis; a recommendation backtest with strictly chronological evaluation remains future work.
+
+## Real champion statistics
+
+`npm run stats:collect` samples ranked players and saves every slot of their recent Ranked Solo/Duo games. It defaults to 5,000 new matches from NA, Emerald and Diamond, over the last 14 days. It reads `RIOT_API_KEY` from `.env.local` and stays inside Riot's rate limit, so with timelines a run collects at most about 50 matches every two minutes. Stop it with Ctrl+C at any time and run it again to add more.
+
+```powershell
+npm run stats:collect -- --platform na1 --tiers EMERALD,DIAMOND --matches 5000
+python -m analysis.draft.population outputs/population/na1-diamond-emerald
+```
+
+New rows also keep each player's gold, CS and XP lead over the same-role opponent at 10 and 15 minutes (`lead10`, `lead15`). They are null when the game ended first, and absent in rows collected before they were added.
+
+The second command writes `report.json` with champion, keystone, full rune page and first-item results by role and patch, plus `cohort.json` for `analysis.draft.aggregate` and `analysis.draft.evaluate`. Output stays in the ignored `outputs/` folder. Player identities and match IDs are never saved; match keys are salted hashes.
+
+`npm run stats:options` turns the same folder into `options.json` and `options-review.html`. Each champion and role with at least 50 games gets up to three keystones, ordered by popularity, each with the most-played exact rune page. Games under five minutes are left out. Item steps appear only where collected games support them. Games collected before starting items, boots and later items were recorded contribute only their first item. The file is marked `unreviewed`, and the draft engine refuses unreviewed catalogs.
+
+- Tiers describe the sampled player. Other players in the same game can have a different rank.
+- Results are observational. First items count only players who finished one, which favours players who were already doing well.
+- Nothing here reaches the draft companion yet. Real evidence still needs the catalog and population reviews in `workflow/draft.json` (K04 and V02).
 
 ## Local setup
 
