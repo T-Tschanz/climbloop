@@ -90,7 +90,10 @@ function column(title: string, rows: HTMLElement[]) {
   return block;
 }
 
-function details(choice: Choice) {
+// Riot's match data never lists the support starting item as a purchase, so it cannot be counted.
+const WORLD_ATLAS = 3865;
+
+function details(choice: Choice, support: boolean) {
   const box = node('div', 'details');
   const rune = (id: number) => entry(names.runes, id);
   const item = (used: Used) => entry(names.items, used.item, used.games + ' games');
@@ -106,10 +109,13 @@ function details(choice: Choice) {
   const { starters, boots, laterItems } = choice;
   // Older data has none of these, so the row appears only when there is something to show.
   if (starters || boots || laterItems.length) box.append(
-    column(starters ? `Start (${starters.games} games)` : 'Start', starters ? [...new Set(starters.items)].map(id => {
-      const count = starters.items.filter(other => other === id).length;
-      return entry(names.items, id, count > 1 ? count + ' of these' : '');
-    }) : [node('li', 'quiet', 'Too few games')]),
+    column(starters ? `Start (${starters.games} games)` : 'Start', starters ? [
+      ...(support && !starters.items.includes(WORLD_ATLAS) ? [entry(names.items, WORLD_ATLAS, 'Not in the match data')] : []),
+      ...[...new Set(starters.items)].map(id => {
+        const count = starters.items.filter(other => other === id).length;
+        return entry(names.items, id, count > 1 ? count + ' of these' : '');
+      }),
+    ] : [node('li', 'quiet', 'Too few games')]),
     column('Boots', boots ? [item(boots)] : [node('li', 'quiet', 'Too few games')]),
     column('After the top first item', laterItems.length ? laterItems.map(item) : [node('li', 'quiet', 'Too few games')]),
   );
@@ -154,7 +160,7 @@ function renderAdvice(advice: Advice) {
     };
     return button;
   }));
-  el('choices').replaceChildren(tabs, details(advice.choices[selected.index]));
+  el('choices').replaceChildren(tabs, details(advice.choices[selected.index], advice.role === 'SUPPORT'));
 }
 
 function counterNote(counters: CounterAdvice): string {
