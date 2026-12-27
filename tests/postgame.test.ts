@@ -191,10 +191,12 @@ test("trends are split by role and champion, and mixed roles have no numbers", (
 });
 
 test("deaths by time only count games that lasted that long", () => {
-  const list = [0, 1, 2, 3, 4].map(index => game({ index, minutes: index ? 19 : 35, deaths: index ? [{ at: 660_000 }] : [{ at: 1_860_000 }] }));
+  const list = Array.from({ length: 10 }, (_, index) => game({ index, minutes: index < 5 ? 19 : 35, deaths: index < 5 ? [{ at: 660_000 }] : [{ at: 1_860_000 }] }));
   assert.deepEqual(trends(list)[0].phases.map(phase => [phase.name, phase.games, Math.round(phase.rate * 100) / 100]),
-    // Four deaths in 4 x 9 + 10 minutes, then one death in the five minutes after 30.
-    [["0 to 10 min", 5, 0], ["10 to 20 min", 5, 0.87], ["20 to 30 min", 1, 0], ["After 30 min", 1, 2]]);
+    // Five deaths in 5 x 9 + 5 x 10 minutes, then one in each game's five minutes after 30.
+    [["0 to 10 min", 10, 0], ["10 to 20 min", 10, 0.53], ["20 to 30 min", 5, 0], ["After 30 min", 5, 2]]);
+  assert.equal(trends(list.slice(1))[0].phases.length, 4);
+  assert.equal(trends(list.slice(0, 9))[0].phases.length, 2);
 });
 
 test("the build lists each boot and finished item once, only for a known patch", () => {

@@ -109,7 +109,7 @@ function trend(games: Game[], role: Trend["role"], champion: string | null): Tre
       const played = reached.reduce((total, game) => total + Math.min(game.minutes, to) - from, 0);
       return { name: to === Infinity ? `After ${from} min` : `${from} to ${to} min`, games: reached.length,
         rate: 10 * deaths / Math.max(1, played) };
-    }).filter(phase => phase.games),
+    }).filter(phase => phase.games >= MIN_GAMES),
   };
 }
 
