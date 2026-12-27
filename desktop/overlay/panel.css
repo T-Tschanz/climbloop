@@ -7,9 +7,9 @@
 .panel .path .done{opacity:1}.panel .path .done::after{content:"";position:absolute;right:-3px;bottom:-3px;width:14px;height:14px;border-radius:50%;background:#85ebbb url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='m3.5 7.2 2.4 2.4 4.6-5' fill='none' stroke='%23090e11' stroke-width='2'/%3E%3C/svg%3E")}
 .panel .path .next{opacity:1;border-color:#f1ce89}
 .panel .title{display:flex;justify-content:space-between;gap:10px;font-weight:600;font-size:15px}.panel .gap{flex:none;color:#f1ce89}
-.panel .enough .gap,.panel .gap.enough{color:#85ebbb}
+.panel .enough .gap{color:#85ebbb}
 .panel .bar{display:flex;height:5px;margin:7px 0 0;border-radius:3px;overflow:hidden;background:rgba(255,255,255,.16)}.panel .spent{background:#85ebbb}.panel .held{background:#f1ce89}
 .panel .parts{display:grid;gap:5px;margin-top:10px}.panel .part{display:flex;align-items:center;gap:8px}.panel .part .name{flex:1;min-width:0}
 .panel .nested{padding-left:32px;font-size:13px}.panel .nested .icon{width:20px;height:20px}
 .panel .owned .name,.panel .owned .gap{color:#a5b7b3}
-.panel.compact{width:264px;padding:9px 11px}.panel.compact .path{display:none}.panel.compact .cs{margin-bottom:8px}.panel.compact .cs strong{font-size:20px}.panel.compact .parts{margin-top:7px}.panel.compact .nested{padding-left:0}
+.panel.compact{width:264px;padding:9px 11px}.panel.compact .path{display:none}.panel.compact .cs{margin-bottom:8px}.panel.compact .cs strong{font-size:20px}.panel.compact .parts{margin-top:7px}

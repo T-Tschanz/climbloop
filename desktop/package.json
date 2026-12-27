@@ -12,6 +12,7 @@
     "approve-counters": "node --import tsx companion/counters-approve.ts",
     "lint": "eslint client companion overlay replay tests renderer import review build.mjs --no-error-on-unmatched-pattern",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "overlay": "node --import tsx overlay/main.ts",
     "overlay-preview": "node --import tsx overlay/build.ts",
     "build": "node build.mjs"
   }

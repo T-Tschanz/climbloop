@@ -3,6 +3,8 @@ import { quote, type Items } from './items';
 /** An example build for the preview. It is not taken from the collected statistics. */
 export const PATH = [3032, 3006, 3085, 3031];
 export const LENGTH = 33 * 60;
+/** Seconds of the invented game per real second. */
+export const SPEED = 20;
 const YOU = 'Example#DEMO';
 const TRINKET = 3363;
 

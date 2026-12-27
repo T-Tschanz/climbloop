@@ -1,19 +1,19 @@
-import { demoGame, LENGTH, PATH } from '../demo';
+import { demoGame, LENGTH, PATH, SPEED } from '../demo';
 import type { Items } from '../items';
 import { drawPanel } from '../panel';
+import { sceneOf } from '../scene';
 import { overlayView } from '../view';
 
 const $ = <T extends Element = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const { patch, items } = JSON.parse($('#data').textContent!) as { patch: string; items: Items };
-const WIDTH = 1920, HEIGHT = 1080;
+const WIDTH = 1920, HEIGHT = 1080, EDGE = 12;
 const MOMENTS: [string, number][] = [['Saving for a first part', 300], ['Enough for one part', 490], ['Almost a full item', 700],
   ['Boots next', 850], ['Third item half built', 1140], ['Build finished', 1960]];
-/** Seconds of the invented game per real second. */
-const SPEED = 20;
 
 const stage = $('#stage'), overlay = $('#overlay'), slider = $<HTMLInputElement>('#at'), play = $('#play');
 let compact = false, playing = false, at = MOMENTS[1][1];
-let place = { x: 24, y: 150 };
+// Top right, just under League's own score and time.
+let place = { x: WIDTH, y: 56 };
 const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 function shape(name: string, values: Record<string, string | number>) {
@@ -25,15 +25,24 @@ function shape(name: string, values: Record<string, string | number>) {
 /** Keeps the overlay on the screen and scales it with the sketch. */
 function position() {
   const scale = stage.clientWidth / WIDTH;
-  place = { x: Math.max(0, Math.min(place.x, WIDTH - overlay.offsetWidth)), y: Math.max(0, Math.min(place.y, HEIGHT - overlay.offsetHeight)) };
+  place = { x: Math.max(0, Math.min(place.x, WIDTH - overlay.offsetWidth - EDGE)), y: Math.max(0, Math.min(place.y, HEIGHT - overlay.offsetHeight)) };
   overlay.style.transform = `translate(${place.x * scale}px,${place.y * scale}px) scale(${scale})`;
+}
+
+/** Resizing keeps the right edge where it was. */
+function resize(value: boolean) {
+  const right = place.x + overlay.offsetWidth;
+  compact = value;
+  draw();
+  place.x = right - overlay.offsetWidth;
+  position();
 }
 
 function draw() {
   const game = demoGame(at, items);
   const view = overlayView(game, PATH, items);
   if (!view) return;
-  for (const panel of [overlay, $('#actual')]) drawPanel(panel, view, items, compact);
+  for (const panel of [overlay, $('#actual')]) drawPanel(panel, sceneOf(view, items, compact), items);
   slider.value = String(at);
   slider.setAttribute('aria-valuetext', time(at));
   $('#clock').textContent = time(at);
@@ -75,7 +84,7 @@ $('#moments').append(...MOMENTS.map(([label, seconds]) => {
   button.addEventListener('click', () => { setPlaying(false); at = seconds; draw(); });
   return button;
 }));
-for (const button of document.querySelectorAll<HTMLElement>('#sizes button')) button.addEventListener('click', () => { compact = button.dataset.size === 'compact'; draw(); });
+for (const button of document.querySelectorAll<HTMLElement>('#sizes button')) button.addEventListener('click', () => resize(button.dataset.size === 'compact'));
 slider.addEventListener('input', () => { setPlaying(false); at = Number(slider.value); draw(); });
 play.addEventListener('click', () => { if (!playing && at >= LENGTH) at = 0; setPlaying(!playing); });
 

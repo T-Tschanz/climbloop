@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { demoGame, LENGTH, PATH, VISITS } from '../overlay/demo';
 import { progress, quote, type Items } from '../overlay/items';
+import { sceneOf } from '../overlay/scene';
 import { overlayView } from '../overlay/view';
 
 const make = (name: string, base: number, from: number[] = [], special?: number) => ({ name, base, from, total: 0, icon: '', special });
@@ -76,4 +77,13 @@ test('the invented game can always pay for what it buys and finishes its build',
   for (const { at } of VISITS) assert.ok(demoGame(at, items).activePlayer.currentGold >= 0, `overspent at ${at}`);
   for (let at = 0; at <= LENGTH; at++) assert.ok(overlayView(demoGame(at, items), PATH, items), `nothing shown at ${at}`);
   assert.equal(overlayView(demoGame(LENGTH, items), PATH, items)?.next, null);
+});
+
+test('compact keeps the closest part still out of reach, and a finished build asks for nothing', () => {
+  const scene = sceneOf(overlayView(live(300, [1038]), PATH, items)!, items, true);
+  assert.deepEqual(scene.parts.map(part => [part.name, part.gap, part.tone]), [['Long Sword', '50 short', 'short']]);
+  assert.equal(scene.gap, '1,400 short');
+  assert.ok(scene.bar && Math.abs(scene.bar.spent - 1300 / 3000) < 1e-9 && Math.abs(scene.bar.held - 0.1) < 1e-9);
+  const finished = sceneOf(overlayView(live(300, PATH), PATH, items)!, items, false);
+  assert.deepEqual([finished.title, finished.gap, finished.bar, finished.parts], ['Build finished', '', null, []]);
 });
