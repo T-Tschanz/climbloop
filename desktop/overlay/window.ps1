@@ -76,7 +76,7 @@ function Show-Scene($scene) {
 
   $ui.Bar.Visibility = if ($scene.bar) { 'Visible' } else { 'Collapsed' }
   if ($scene.bar) {
-    $shares = $scene.bar.spent, $scene.bar.held, [Math]::Max(0, 1 - $scene.bar.spent - $scene.bar.held)
+    $shares = $scene.bar.spent, $scene.bar.held, [Math]::Max(0.0, 1 - $scene.bar.spent - $scene.bar.held)
     for ($i = 0; $i -lt 3; $i++) { $ui.Bar.ColumnDefinitions[$i].Width = New-Object Windows.GridLength ([double]$shares[$i]), 'Star' }
   }
 

@@ -56,7 +56,8 @@ Double-click `desktop/companion/ClimbLoop-Draft.cmd`, or run `npm run draft:comp
 - League rounds the live CS down to tens on purpose ([Riot's explanation](https://github.com/RiotGames/developer-relations/issues/416)). The overlay shows it as a minimum, such as 80+, and does not work the exact number out from gold.
 - `overlay/items.ts` prices the item being built after the parts already owned. It follows the build order unless more gold has gone into a later item.
 - The panel changes numbers only. It has no alerts, enemy cooldowns or instructions. Check [Riot's policy](https://support-developer.riotgames.com/hc/en-us/articles/22698698001939-League-of-Legends) again before connecting it to a real game.
-- There is no window that sits on top of League yet. The Edge app window used for drafts cannot be see-through or let clicks pass to the game, so that needs a small native window, and League in borderless mode.
+- `desktop/overlay/ClimbLoop-Overlay.cmd` (or `npm --prefix desktop run overlay`) shows the same invented game on the real screen, top right under the place League shows the time. Add `--compact` for the small size, or `--at 700` to hold one moment. Close its console window to stop.
+- `overlay/window.ps1` is that window. It uses only what ships with Windows. It stays on top, takes no focus and lets clicks through, and it draws the lines `overlay/main.ts` sends over a named pipe. It does not touch or read the game. Checked on Windows at 3840x2160 and 200% scaling (27 December 2026), but not yet over a running League game, which probably has to be in borderless mode.
 
 ## Implementation boundaries
 
