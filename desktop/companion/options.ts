@@ -8,7 +8,7 @@ import type { Advice, Choice, DraftView, Used } from './view';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 /** Written by the collector, which always marks it unreviewed. The statistics folder sits beside this one. */
 export const COLLECTED = join(root, '..', 'ClimbLoop-stats', 'outputs', 'population', 'na1-diamond-emerald', 'options.json');
-/** The copy Tyler approved. Rebuilding the collected file leaves it alone. */
+/** The copy the owner approved. Rebuilding the collected file leaves it alone. */
 export const APPROVED = join(root, 'outputs', 'approved-options.json');
 
 type Group = { championId: number; role: Role; games: number; choices: Choice[] };

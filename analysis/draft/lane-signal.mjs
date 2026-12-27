@@ -1,11 +1,11 @@
 // Tests whether lane leads depend on the matchup beyond how each champion does overall.
-// Usage: node analysis/draft/lane-signal.mjs <matches.jsonl> [chance-only runs]
+// Usage: node analysis/draft/lane-signal.mjs <matches.jsonl> [chance-only runs] [patch]
 import { readFileSync } from 'node:fs';
-const text = readFileSync(process.argv[2], 'utf8'), R = Number(process.argv[3] ?? 200);
+const text = readFileSync(process.argv[2], 'utf8'), R = Number(process.argv[3] ?? 200), PATCH = process.argv[4] ?? '16.24';
 const ROLES = ['TOP','JUNGLE','MID','BOTTOM','SUPPORT'], obs = {};
 for (const line of text.slice(0, text.lastIndexOf('\n')).split('\n')) {
   if (!line) continue; const { rows } = JSON.parse(line);
-  if (rows.length !== 10 || rows[0].patch !== '16.24' || rows[0].end - rows[0].start < 300000) continue;
+  if (rows.length !== 10 || rows[0].patch !== PATCH || rows[0].end - rows[0].start < 300000) continue;
   for (const role of ROLES) {
     const l = rows.filter(r => r.role === role).sort((x, y) => x.championId - y.championId);
     if (l.length !== 2) continue;

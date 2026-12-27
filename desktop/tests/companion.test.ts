@@ -119,6 +119,7 @@ test('serves only the keyed window address, pushes updates and notices when the 
     assert.equal(await status(base + 'events?key=wrong'), 403);
     assert.equal(await status(server.address, { headers: { Host: 'example.com' } }), 403);
     assert.equal(await status(server.address, { method: 'POST' }), 403);
+    assert.equal(await status(base, { path: '//' }), 403);
 
     let body = '';
     const stream = get(server.address.replace('/?', '/events?'), res => res.on('data', chunk => { body += chunk; }).on('error', () => {}));

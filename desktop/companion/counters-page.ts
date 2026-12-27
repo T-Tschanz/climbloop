@@ -4,7 +4,7 @@ import type { Named } from './names';
 const TITLE = { TOP: 'Top', MID: 'Mid' };
 const safe = (value: string) => value.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
-/** One local page listing every counterpick the window could show, for Tyler's review. */
+/** One local page listing every counterpick the window could show, for the owner's review. */
 export function countersPage(file: CountersFile, champions: Named): string {
   const name = (id: number) => safe(champions[id]?.name ?? 'Champion ' + id);
   const sections = (['TOP', 'MID'] as const).map(role => {

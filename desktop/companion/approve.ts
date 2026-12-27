@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { APPROVED, approve, COLLECTED } from './options';
 
-// Run only after Tyler has reviewed this exact file. A rebuilt file needs a new review.
+// Run only after the owner has reviewed this exact file. A rebuilt file needs a new review.
 const { values } = parseArgs({ options: { options: { type: 'string', default: COLLECTED } } });
 const { file, options } = approve(JSON.parse(await readFile(values.options, 'utf8')));
 await mkdir(dirname(APPROVED), { recursive: true });

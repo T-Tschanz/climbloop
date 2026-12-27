@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { APPROVED_COUNTERS, BUILT, parseCounters } from './counters';
 
-// Run only after Tyler has reviewed this exact file. A rebuilt file needs a new review.
+// Run only after the owner has reviewed this exact file. A rebuilt file needs a new review.
 const { values } = parseArgs({ options: { counters: { type: 'string', default: BUILT } } });
 const file = parseCounters(JSON.parse(await readFile(values.counters, 'utf8')));
 await mkdir(dirname(APPROVED_COUNTERS), { recursive: true });

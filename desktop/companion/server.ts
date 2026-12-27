@@ -34,8 +34,9 @@ export async function serve(state: () => Record<string, unknown>, abandoned: () 
     response.write(`event: ${event}\ndata: ${JSON.stringify(value)}\n\n`);
 
   const server = createServer((request, response) => {
-    const url = new URL(request.url ?? '/', 'http://' + HOST);
-    if (request.method !== 'GET' || request.headers.host !== host || !allowed(url.searchParams.get('key'))) {
+    // An address like "//" has no valid form and would otherwise stop the program.
+    const url = URL.parse(request.url ?? '/', 'http://' + HOST);
+    if (!url || request.method !== 'GET' || request.headers.host !== host || !allowed(url.searchParams.get('key'))) {
       return void response.writeHead(403).end();
     }
     if (url.pathname === '/') {

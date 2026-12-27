@@ -9,7 +9,7 @@ import type { CounterAdvice, CounterPick, DraftView } from './view';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 /** Written by `npm --prefix desktop run build-counters`, always unreviewed. */
 export const BUILT = join(root, 'outputs', 'counters.json');
-/** The copy Tyler approved. Rebuilding leaves it alone. */
+/** The copy the owner approved. Rebuilding leaves it alone. */
 export const APPROVED_COUNTERS = join(root, 'outputs', 'approved-counters.json');
 /** The post-game review keeps the player's own games in the folder beside this one. */
 const REVIEWS = join(root, '..', 'ClimbLoop-review', 'outputs', 'postgame');
