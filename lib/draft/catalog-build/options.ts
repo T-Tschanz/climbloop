@@ -6,6 +6,7 @@ import { SHARD_ROWS, type StaticData } from "./static-data";
 
 export const MIN_GROUP_GAMES = 50;
 export const MIN_OPTION_GAMES = 20;
+const MIN_MATCH_MS = 5 * 60_000; // Shorter games were abandoned and say nothing about a build.
 const MIN_OPTION_SHARE = 0.1;
 const MIN_STEP_GAMES = 5;
 const MAX_OPTIONS = 3;
@@ -109,7 +110,7 @@ function legal(option: BuildOption, group: OptionGroup, patch: string, data: Sta
 }
 
 export function buildOptions(rows: PopulationRow[], patch: string, data: StaticData): OptionsFile {
-  const current = rows.filter(row => row.patch === patch);
+  const current = rows.filter(row => row.patch === patch && row.end - row.start >= MIN_MATCH_MS);
   if (!current.length) throw new Error(`No matches on patch ${patch}.`);
   const scopes = rank(current, row => [row.championId, row.role] as const);
   const groups: OptionGroup[] = [];

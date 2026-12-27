@@ -36,7 +36,8 @@ class PopulationTests(unittest.TestCase):
         self.assertAlmostEqual(old["pages"][0]["adjusted"], 11 / 21)
 
     def test_real_rows_reach_existing_aggregation_without_match_keys(self):
-        data = ingest(manifest(lines([real(1)], [real(2, candidateId=OTHER)]), "na1", "na1-emerald"))
+        data = ingest(manifest(lines([real(1, lead10=dict(gold=300, cs=-5, xp=0), lead15=None)],
+                                      [real(2, candidateId=OTHER)]), "na1", "na1-emerald"))
         pack, _ = aggregate(data, 1_800_000_000_000, "16.24", 222, "BOTTOM")
         self.assertEqual((pack["source"], len(pack["rows"])), ("authorized", 4))  # Two pages, each in the all and dive contexts.
         self.assertNotIn("local-key", json.dumps(summarize(data)))

@@ -1,14 +1,24 @@
+import type { Role } from "../lib/types";
 import type { BuildOption, OptionsFile, Picked } from "../lib/draft/catalog-build/options";
 import { SHARD_NAMES, type StaticData } from "../lib/draft/catalog-build/static-data";
 
 const percent = (part: number, whole: number) => `${Math.round(100 * part / whole)}%`;
+
+const WORLD_ATLAS = 3865;
 
 /** Self-contained page. Names are plain JSON, inserted only with textContent. */
 export function reviewPage(file: OptionsFile, data: StaticData): string {
   const item = (id: number) => data.items[id]?.name ?? `Item ${id}`;
   const rune = (id: number) => data.runes[id] ?? SHARD_NAMES[id] ?? `Rune ${id}`;
   const step = ({ value, counts }: Picked<number>) => `${item(value)} (${counts.games} games)`;
-  const describe = (option: BuildOption, games: number) => ({
+  const start = (option: BuildOption, role: Role) => {
+    if (!option.starters) return "No data yet";
+    const bought = option.starters.value.map(item).join(" + ");
+    // Collected matches never list it, so silence would look like supports skip it.
+    return role === "SUPPORT" && !option.starters.value.includes(WORLD_ATLAS)
+      ? `${bought}. World Atlas is not in the match data, so it is missing here.` : bought;
+  };
+  const describe = (option: BuildOption, games: number, role: Role) => ({
     name: rune(option.keystone),
     use: `Picked in ${percent(option.counts.games, games)} of games. Won ${option.counts.wins} of ${option.counts.games}.`,
     lines: [
@@ -16,7 +26,7 @@ export function reviewPage(file: OptionsFile, data: StaticData): string {
       [rune(option.page.secondary), option.page.perks.slice(4).map(rune).join(", ")],
       ["Shards", option.page.shards.map(rune).join(", ")],
       ["Exact page", `${option.pageCounts.games} of ${option.counts.games} games`],
-      ["Start", option.starters ? option.starters.value.map(item).join(" + ") : "No data yet"],
+      ["Start", start(option, role)],
       ["First item", option.firstItems.map(step).join(", ") || "Too few games"],
       ["Then", option.path.slice(1).map(step).join(" → ") || "No data yet"],
       ["Boots", option.boots ? step(option.boots) : "No data yet"],
@@ -24,7 +34,7 @@ export function reviewPage(file: OptionsFile, data: StaticData): string {
   });
   const view = file.groups.map(group => ({
     name: data.champions[group.championId], role: group.role, games: group.counts.games,
-    options: group.options.map(option => describe(option, group.counts.games)),
+    options: group.options.map(option => describe(option, group.counts.games, group.role)),
   })).sort((a, b) => b.games - a.games);
   const json = JSON.stringify(view).replace(/</g, "\\u003c");
   const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
