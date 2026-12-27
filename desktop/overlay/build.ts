@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { RIOT_NOTICE } from '../../lib/notice';
 import { loadItems, picture } from './data';
 import { PATH, VISITS } from './demo';
 
@@ -16,7 +17,7 @@ const script = (await build({ entryPoints: [file('preview/index.ts').pathname.re
 if (/<\/script/i.test(script)) throw new Error('Unexpected end tag');
 const [html, page, panel] = await Promise.all(['preview/index.html', 'preview/style.css', 'panel.css'].map(name => readFile(file(name), 'utf8')));
 const facts = JSON.stringify({ patch: version.split('.').slice(0, 2).join('.'), items }).replaceAll('<', '\\u003c');
-const output = html.replace('/*STYLES*/', () => page + panel).replace('/*DATA*/', () => facts).replace('/*SCRIPT*/', () => script);
+const output = html.replace('/*NOTICE*/', () => RIOT_NOTICE).replace('/*STYLES*/', () => page + panel).replace('/*DATA*/', () => facts).replace('/*SCRIPT*/', () => script);
 await mkdir(file('../dist/'), { recursive: true });
 await writeFile(file('../dist/ClimbLoop-Overlay.html'), output);
 console.log('Built desktop/dist/ClimbLoop-Overlay.html (invented game only)');

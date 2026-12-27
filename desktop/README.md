@@ -61,6 +61,7 @@ Double-click `desktop/companion/ClimbLoop-Draft.cmd`, or run `npm run draft:comp
 
 - In real games it starts with the draft window (`--no-overlay` turns that off), waits, opens when a Summoner's Rift game becomes readable and closes when the game does. The owner turned this on, ranked included, on 27 December 2026. `overlay/live.ts` makes one GET request a second to the game's own Live Client Data on this PC. `verifyGame` in `client/owner.ts` first checks, once per game, that the port belongs to the signed `League of Legends.exe`.
 - `overlay/plan.ts` takes the path from the approved options only, on their own patch, for the champion and role being played. Among several it picks the one closest to the runes brought. Without an approved build it shows CS alone.
+- Riot requires the notice in `lib/notice.ts` where players can readily see it. The draft window and game review always show it. The overlay shows it for its first minute.
 - `outputs/overlay.log` keeps the chosen path and one line of numbers a minute, without names, so a finished game can be compared with Riot's record. Following a real game is not verified yet.
 
 ## Implementation boundaries

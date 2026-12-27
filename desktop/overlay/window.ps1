@@ -30,13 +30,14 @@ Add-Type -Namespace ClimbLoop -Name Window -MemberDefinition @'
         <Border Background="#85EBBB"/><Border Grid.Column="1" Background="#F1CE89"/>
       </Grid>
       <StackPanel x:Name="Parts" Margin="0,5,0,0"/>
+      <TextBlock x:Name="Notice" FontSize="10.5" Foreground="#B9C9C5" TextWrapping="Wrap" Margin="0,10,0,0"/>
     </StackPanel>
   </Border>
 </Window>
 '@
 $window = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $xaml))
 $ui = @{}
-foreach ($name in 'Panel', 'Rate', 'Cs', 'Path', 'Gap', 'Heading', 'Bar', 'Parts') { $ui[$name] = $window.FindName($name) }
+foreach ($name in 'Panel', 'Rate', 'Cs', 'Path', 'Gap', 'Heading', 'Bar', 'Parts', 'Notice') { $ui[$name] = $window.FindName($name) }
 $colors = @{ short = '#F1CE89'; enough = '#85EBBB'; owned = '#A5B7B3' }
 $brush = New-Object Windows.Media.BrushConverter
 $images = @{}
@@ -62,6 +63,8 @@ function Show-Scene($scene) {
   $ui.Panel.Width = if ($scene.compact) { 264 } else { 272 }
   $ui.Cs.Text = $scene.cs; $ui.Rate.Text = $scene.rate
   $ui.Heading.Text = $scene.title; $ui.Gap.Text = $scene.gap; $ui.Gap.Foreground = $brush.ConvertFromString($colors[$scene.tone])
+
+  $ui.Notice.Text = $scene.notice; $ui.Notice.Visibility = if ($scene.notice) { 'Visible' } else { 'Collapsed' }
 
   $ui.Path.Children.Clear()
   $ui.Path.Visibility = if ($scene.compact) { 'Collapsed' } else { 'Visible' }

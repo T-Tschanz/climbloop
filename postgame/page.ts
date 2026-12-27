@@ -1,3 +1,4 @@
+import { RIOT_NOTICE } from "../lib/notice";
 import { readFileSync } from "node:fs";
 import { assess, clock, followed, metricName, show, type FindingCode, type MetricKey } from "./assess";
 import type { Death, Game } from "./game";
@@ -121,6 +122,6 @@ export function view(games: Game[], names: Map<string, Names>, history = games) 
 export function reviewPage(games: Game[], names: Map<string, Names>, options: { label: string; note?: string }, history = games): string {
   const asset = (name: string) => readFileSync(new URL(`./page/${name}`, import.meta.url), "utf8");
   const json = JSON.stringify({ ...view(games, names, history), ...options }).replace(/</g, "\\u003c");
-  return asset("index.html").replace("/*STYLE*/", () => asset("style.css"))
+  return asset("index.html").replace("/*STYLE*/", () => asset("style.css")).replace("/*NOTICE*/", () => RIOT_NOTICE)
     .replace("/*DATA*/", () => json).replace("/*SCRIPT*/", () => asset("page.js"));
 }

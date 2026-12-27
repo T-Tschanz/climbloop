@@ -26,4 +26,5 @@ ol{list-style:none;display:grid;gap:5px}
 .details p{grid-column:1/-1;margin-top:8px}.quiet{color:var(--muted)}
 #counters{border-top:1px solid var(--line);padding-top:14px}#counters-note{color:var(--muted);font-size:14px;margin-top:3px;max-width:62ch}
 .matchups{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;font-size:14px}.matchups ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}.matchups .text small{color:var(--muted)}.tab .portrait{width:32px;height:32px}
+footer{padding:12px 20px 16px;color:var(--muted);font-size:12px;line-height:1.4}
 @media(max-width:440px){.tabs{flex-direction:column}.details{gap:0 8px;font-size:13px}header,main{padding-left:12px;padding-right:12px}.teams{gap:10px}.portrait{width:36px;height:36px}.seat{gap:8px;min-height:54px}h1{font-size:23px}#clock{font-size:40px}.bans .portrait{width:26px;height:26px}}

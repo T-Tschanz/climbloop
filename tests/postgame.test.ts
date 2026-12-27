@@ -210,6 +210,7 @@ test("names cannot break out of the page", () => {
   const read = { ...game(), champion: "</script><script>alert(1)</script>$&" };
   const html = reviewPage([read], new Map(), { label: "</script>" });
   assert.equal(html.match(/<script/g)!.length, 2);
+  assert.match(html, /<footer[^>]*>ClimbLoop isn't endorsed by Riot Games /);
   const json = /id="data">(.*)<\/script>\r?\n/.exec(html)![1];
   assert.equal(JSON.parse(json).games[0].champion, read.champion);
   assert.equal(view([read], new Map()).games.length, 1);

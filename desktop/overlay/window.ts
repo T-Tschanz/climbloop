@@ -5,11 +5,14 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RIOT_NOTICE } from '../../lib/notice';
 import { picture } from './data';
 import type { Items } from './items';
 import type { Scene } from './scene';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
+
+const NOTICE_MS = 60_000;
 
 export type OverlayWindow = { draw(scene: Scene): Promise<void>; close(): void; closed: Promise<number> };
 
@@ -39,10 +42,13 @@ export async function openOverlay(version: string, items: Items): Promise<Overla
   const socket = await Promise.race([connected, closed.then(() => null)]);
   server.close();
   if (!socket) throw new Error('The overlay window did not open');
+  const opened = performance.now();
   socket.on('error', () => {}); // The window closed. `closed` reports it.
   return {
     draw: async scene => {
-      const line = { ...scene, path: await withIcons(scene.path), parts: await withIcons(scene.parts) };
+      // Shown for the first minute only. The draft window keeps it in view.
+      const notice = performance.now() - opened < NOTICE_MS ? RIOT_NOTICE : '';
+      const line = { ...scene, notice, path: await withIcons(scene.path), parts: await withIcons(scene.parts) };
       if (socket.writable) socket.write(JSON.stringify(line) + '\n');
     },
     close: () => { socket.end(); },

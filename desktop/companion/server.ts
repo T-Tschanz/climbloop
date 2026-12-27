@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { build } from 'esbuild';
+import { RIOT_NOTICE } from '../../lib/notice';
 import { IMAGES } from './names';
 
 const HOST = '127.0.0.1';
@@ -14,7 +15,7 @@ async function page(): Promise<string> {
     build({ stdin: { contents: await readFile(file('index.ts'), 'utf8'), loader: 'ts' },
       write: false, minify: true, platform: 'browser', target: 'es2022' }),
   ]);
-  return html.replace('/*STYLES*/', () => css).replace('/*SCRIPT*/', () => script.outputFiles[0].text);
+  return html.replace('/*NOTICE*/', () => RIOT_NOTICE).replace('/*STYLES*/', () => css).replace('/*SCRIPT*/', () => script.outputFiles[0].text);
 }
 
 /** Serves one window on this PC only. The random key in the address and the Host check

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { get } from 'node:http';
 import { assertPublicV1 } from '../../lib/draft/contracts';
 import { DemoSource, demoSteps } from '../companion/demo';
+import { RIOT_NOTICE } from '../../lib/notice';
 import { Companion } from '../companion/follow';
 import { serve } from '../companion/server';
 import type { View } from '../companion/view';
@@ -115,6 +116,8 @@ test('serves only the keyed window address, pushes updates and notices when the 
   try {
     const base = server.address.split('?')[0];
     assert.equal(await status(server.address), 200);
+    const page = await new Promise<string>(resolve => get(server.address, res => { let text = ''; res.on('data', chunk => { text += chunk; }).on('end', () => resolve(text)); }));
+    assert.ok(page.includes(`<footer>${RIOT_NOTICE}</footer>`));
     assert.equal(await status(base), 403);
     assert.equal(await status(base + 'events?key=wrong'), 403);
     assert.equal(await status(server.address, { headers: { Host: 'example.com' } }), 403);
