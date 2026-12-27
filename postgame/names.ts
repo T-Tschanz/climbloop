@@ -6,7 +6,10 @@ import type { Game } from "./game";
 export type Names = {
   /** Match data spells champions as IDs such as LeeSin. Keys are lowercase. */
   champions?: Record<string, string>;
-  items: Record<number, string>; runes: Record<number, string>; listed: ReadonlySet<number> };
+  items: Record<number, string>;
+  runes: Record<number, string>;
+  listed: ReadonlySet<number>;
+};
 
 export async function namesFor(patches: string[], fetchJson: (path: string) => Promise<unknown>): Promise<Map<string, Names>> {
   const versions = await fetchJson("/api/versions.json");
