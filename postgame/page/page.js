@@ -181,16 +181,137 @@ function show(game) {
 
 document.getElementById("label").textContent = data.label;
 if (data.note) { const note = document.getElementById("note"); note.textContent = data.note; note.hidden = false; }
-if (data.patterns.length) {
-  const section = document.getElementById("patterns");
-  section.hidden = false;
-  for (const pattern of data.patterns) {
-    const item = make("li", null, section.querySelector("ul"));
-    make("strong", pattern.count, item);
-    make("p", pattern.title, item);
-    if (pattern.detail) make("p", pattern.detail, item, "quiet");
+
+const CARD = 340, CARD_HEIGHT = 130;
+/** One dot per game, oldest on the left, with the average of up to five games as a line. */
+function history(parent, metric) {
+  const points = metric.points, values = points.map(point => point.value);
+  let low = Math.min(...values), high = Math.max(...values);
+  if (low === high) { low -= 1; high += 1; }
+  const left = 44, right = 6, top = 8, bottom = CARD_HEIGHT - 20;
+  const x = i => left + i / Math.max(1, points.length - 1) * (CARD - left - right);
+  const y = value => bottom - (value - low) / (high - low) * (bottom - top);
+  const svg = draw("svg", { viewBox: `0 0 ${CARD} ${CARD_HEIGHT}`, role: "img", tabindex: 0,
+    "aria-label": `${metric.name} by game, oldest first. Use the left and right arrow keys to read each game.` }, parent);
+  const lowest = points.find(p => p.value === low), highest = points.find(p => p.value === high);
+  for (const p of [lowest, highest]) if (p) {
+    draw("line", { class: "grid", x1: left, x2: CARD, y1: y(p.value), y2: y(p.value) }, svg);
+    draw("text", { x: left - 10, y: y(p.value) + 4, "text-anchor": "end" }, svg, p.shown);
   }
+  if (low < 0 && high > 0) draw("line", { class: "zero", x1: left, x2: CARD, y1: y(0), y2: y(0) }, svg);
+  draw("path", { class: "lead", d: points.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.average).toFixed(1)).join("") }, svg);
+  points.forEach((p, i) => draw("circle", { class: "dot " + (p.won ? "won" : "lost"), cx: x(i), cy: y(p.value), r: 4 }, svg));
+  const day = iso => new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" });
+  draw("text", { x: left, y: CARD_HEIGHT - 3 }, svg, day(points[0].at));
+  draw("text", { x: CARD, y: CARD_HEIGHT - 3, "text-anchor": "end" }, svg, day(points[points.length - 1].at));
+  const cross = draw("line", { class: "cross", y1: top, y2: bottom, visibility: "hidden" }, svg);
+  const tip = make("div", null, parent, "tip");
+  tip.hidden = true;
+  let index = points.length - 1;
+  const hide = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); };
+  const point = i => {
+    index = Math.max(0, Math.min(points.length - 1, i));
+    const p = points[index];
+    tip.replaceChildren();
+    make("b", p.shown, tip);
+    make("div", `${p.champion}, ${p.won ? "win" : "loss"}, ${when(p.at)}`, tip, "quiet");
+    for (const side of ["x1", "x2"]) cross.setAttribute(side, x(index));
+    cross.setAttribute("visibility", "visible");
+    tip.hidden = false;
+    const at = x(index) / CARD * parent.clientWidth;
+    tip.style.left = Math.max(8, Math.min(parent.clientWidth - tip.offsetWidth - 8, at - tip.offsetWidth / 2)) + "px";
+    // Below the plot, so it never covers the dots or the averages above them.
+    tip.style.top = svg.getBoundingClientRect().bottom - parent.getBoundingClientRect().top - 12 + "px";
+  };
+  svg.addEventListener("pointermove", event => {
+    const area = svg.getBoundingClientRect();
+    point(Math.round(((event.clientX - area.left) / area.width * CARD - left) / (CARD - left - right) * (points.length - 1)));
+  });
+  svg.addEventListener("pointerleave", hide);
+  svg.addEventListener("focus", () => { if (svg.matches(":focus-visible")) point(index); });
+  svg.addEventListener("blur", hide);
+  svg.addEventListener("keydown", event => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    point(index + (event.key === "ArrowLeft" ? -1 : 1));
+  });
 }
+
+/** A table whose last column is a bar, so the value is always readable as text. */
+function bars(parent, heads, rows) {
+  const most = Math.max(...rows.map(row => row.size));
+  table(parent, [...heads, ["", "track"]], rows.map(row => [...row.cells.map(cell => [cell]), [""]]));
+  parent.querySelectorAll("tbody tr").forEach((line, i) => {
+    make("span", null, line.lastElementChild, "bar").style.width = (most ? rows[i].size / most * 100 : 0) + "%";
+  });
+}
+
+const CHANGE = { better: "Better lately", worse: "Worse lately" };
+const trendsBox = document.getElementById("trends");
+function showTrend(trend, body) {
+  body.replaceChildren();
+  if (trend.habits.length) {
+    const section = make("section", null, body);
+    make("h2", "What keeps coming up", section);
+    const list = make("ul", null, section, "habits");
+    for (const habit of trend.habits) {
+      const item = make("li", null, list);
+      make("strong", habit.count, item);
+      make("p", habit.title, item);
+      if (habit.detail) make("p", habit.detail, item, "quiet");
+    }
+  }
+  const numbers = make("section", null, body);
+  make("h2", "Your numbers over time", numbers);
+  if (trend.metrics.length) {
+    const legend = make("p", null, numbers, "legend dots quiet");
+    make("span", "Win", legend, "won");
+    make("span", "Loss", legend, "lost");
+    make("span", "Average of the last five games", legend, "line");
+    const cards = make("div", null, numbers, "cards");
+    cards.style.marginTop = "10px";
+    for (const metric of trend.metrics) {
+      const card = make("div", null, cards, "card");
+      make("h3", metric.name, card);
+      const line = make("p", metric.then === null ? `Average ${metric.now}` : `${metric.now} in the last 10 games, ${metric.then} before`, card);
+      if (metric.change) { line.append(". "); make("span", CHANGE[metric.change], line, "nowrap " + metric.change); }
+      make("p", metric.results, card, metric.split ? "" : "quiet");
+      history(card, metric);
+    }
+  } else make("p", "Pick a role above. These numbers mean different things in different roles.", numbers, "quiet");
+  if (trend.deaths) {
+    const section = make("section", null, body);
+    make("h2", "Where and when you die", section);
+    const places = make("div", null, section, "places");
+    bars(make("div", null, places, "panel"), [["Area"], ["Deaths", "num"], ["Games", "num"]],
+      trend.zones.map(zone => ({ cells: [zone.name, zone.deaths, zone.games], size: zone.deaths })));
+    bars(make("div", null, places, "panel"), [["Time"], ["Deaths per 10 min", "num"], ["Games", "num"]],
+      trend.phases.map(phase => ({ cells: [phase.name, phase.rate.toFixed(1), phase.games], size: phase.rate })));
+  }
+  make("p", "\u201cLately\u201d and \u201ca clear gap\u201d appear only when two groups of games differ by more than your games usually vary. That can still be chance, a new patch or different opponents, and it does not show what caused a result.", body, "quiet");
+}
+if (data.trends.length) {
+  const pick = make("div", null, trendsBox, "pick");
+  const label = make("label", "Show ", pick);
+  const select = make("select", null, label);
+  data.trends.forEach((trend, i) => { make("option", `${trend.label} (${trend.games} games)`, select).value = i; });
+  const record = make("span", null, pick, "quiet");
+  const body = make("div", null, trendsBox);
+  body.style.cssText = "display:grid;gap:30px";
+  const update = () => { const trend = data.trends[select.value]; record.textContent = trend.record; showTrend(trend, body); };
+  select.addEventListener("change", update);
+  update();
+} else make("p", "Trends need at least five games.", trendsBox, "quiet");
+
+const views = document.querySelectorAll("[data-view]");
+function open(view) {
+  for (const button of views) button.setAttribute("aria-pressed", String(button.dataset.view === view));
+  trendsBox.hidden = view !== "trends";
+  document.querySelector(".layout").hidden = view === "trends";
+}
+for (const button of views) button.addEventListener("click", () => open(button.dataset.view));
+open(location.hash === "#trends" ? "trends" : "games");
+
 const buttons = data.games.map(game => {
   const button = make("button", null, nav);
   button.type = "button";
