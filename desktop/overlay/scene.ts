@@ -15,12 +15,13 @@ export type Scene = {
 
 const gap = (short: number) => short ? `${short.toLocaleString('en-US')} short` : 'enough gold';
 
-export function sceneOf(view: OverlayView, items: Items, compact: boolean): Scene {
+/** `title` stands in when there is nothing left to build, or no build to follow. */
+export function sceneOf(view: OverlayView, items: Items, compact: boolean, title = 'Build finished'): Scene {
   const { next } = view;
   const scene: Scene = {
     compact, cs: view.cs + '+', rate: view.perMinute === null ? '' : view.perMinute.toFixed(1) + '+ a minute',
     path: view.path.map(({ id, state }) => ({ id, name: items[id].name, state })),
-    title: 'Build finished', gap: '', tone: 'enough', bar: null, parts: [],
+    title, gap: '', tone: 'enough', bar: null, parts: [],
   };
   if (!next) return scene;
   const { name, total } = items[next.id];

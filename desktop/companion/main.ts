@@ -14,6 +14,7 @@ import { loadNames, type Names } from './names';
 import { loadOptions } from './options';
 import { GameWatch, startReview } from './review';
 import { serve } from './server';
+import { startOverlay } from '../overlay/start';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const { values } = parseArgs({ options: {
@@ -22,6 +23,7 @@ const { values } = parseArgs({ options: {
   counters: { type: 'string' },
   demo: { type: 'boolean', default: false },
   mid: { type: 'boolean', default: false },
+  'no-overlay': { type: 'boolean', default: false },
   'no-window': { type: 'boolean', default: false },
 } });
 const outputs = join(root, 'outputs');
@@ -103,6 +105,7 @@ if (values.demo) {
   await companion.follow(demo);
 }
 await mkdir(folder, { recursive: true });
+if (!values['no-overlay']) startOverlay(root, join(outputs, 'overlay.log'), values.league);
 for (;;) {
   const text = await readFile(join(values.league, 'lockfile'), 'utf8').catch(() => null);
   if (text === null) companion.show('league');

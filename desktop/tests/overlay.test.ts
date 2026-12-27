@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createServer } from 'node:http';
+import { rejectOwner } from '../client/owner';
+import { parseOptions } from '../companion/options';
 import { demoGame, LENGTH, PATH, VISITS } from '../overlay/demo';
 import { progress, quote, type Items } from '../overlay/items';
+import { readGame } from '../overlay/live';
+import { planFor, supported } from '../overlay/plan';
 import { sceneOf } from '../overlay/scene';
 import { overlayView } from '../overlay/view';
 
@@ -86,4 +91,61 @@ test('compact keeps the closest part still out of reach, and a finished build as
   assert.ok(scene.bar && Math.abs(scene.bar.spent - 1300 / 3000) < 1e-9 && Math.abs(scene.bar.held - 0.1) < 1e-9);
   const finished = sceneOf(overlayView(live(300, PATH), PATH, items)!, items, false);
   assert.deepEqual([finished.title, finished.gap, finished.bar, finished.parts], ['Build finished', '', null, []]);
+});
+
+const champions = { 222: { name: 'Jinx', icon: 'https://x/champion/Jinx.png' }, 9: { name: 'Fiddlesticks', icon: 'https://x/champion/Fiddlesticks.png' } };
+const count = (games: number) => ({ wins: 1, games });
+const option = (keystone: number, games: number, first: number[]) => ({
+  page: { primary: 8000, secondary: 8200, perks: [keystone, 9111, 9104, 8014, 8233, 8236], shards: [5005, 5008, 5011] },
+  counts: count(games), pageCounts: count(7), firstItems: first.map(value => ({ value, counts: count(5) })), starters: null,
+  boots: { value: 3006, counts: count(5) }, path: [first[0], 3085].map(value => ({ value, counts: count(5) })),
+});
+const approved = (status = 'reviewed') => parseOptions({ version: 1, status, patch: '16.24', matches: 100, groups: [
+  { championId: 222, role: 'BOTTOM', counts: count(80), options: [option(8008, 50, [3032, 3031]), option(8021, 20, [3031])] },
+  { championId: 222, role: 'MID', counts: count(20), options: [option(8008, 20, [3004])] },
+] });
+const jinx = (position: string, keystone: number, owned: number[] = [], raw = 'game_character_displayname_Jinx') => {
+  const game = live(500, owned);
+  Object.assign(game.allPlayers[1], { position, rawChampionName: raw, championName: 'Localized' });
+  return { ...game, activePlayer: { ...game.activePlayer, fullRunes: { keystone: { id: keystone }, generalRunes: [{ id: keystone }, { id: 9111 }] } } };
+};
+const pathOf = (game: unknown, options = approved(), patch = '16.24') => planFor(game, options, patch, champions, items);
+
+test('follows the approved build for the champion, role and runes in the real game', () => {
+  assert.deepEqual(pathOf(jinx('BOTTOM', 8008)), { championId: 222, role: 'BOTTOM', path: [3032, 3006, 3085], why: 'ready' });
+  assert.deepEqual(pathOf(jinx('BOTTOM', 8021))?.path, [3031, 3006, 3085]);
+  assert.deepEqual(pathOf(jinx('BOTTOM', 9999))?.path[0], 3032, 'other runes fall back to the most played');
+  assert.deepEqual(pathOf(jinx('MIDDLE', 8008))?.path[0], 3004);
+  assert.equal(pathOf(jinx('', 8008))?.role, 'BOTTOM', 'Practice Tool has no role');
+  assert.deepEqual(pathOf(jinx('BOTTOM', 8008, [3031]))?.path[0], 3031, 'another finished first item stays');
+  assert.equal(pathOf(jinx('MIDDLE', 1, [], 'game_character_displayname_FiddleSticks'))?.championId, 9);
+});
+
+test('shows no build that is unreviewed, for another patch or for another role', () => {
+  assert.deepEqual([pathOf(jinx('BOTTOM', 8008), approved('unreviewed'))?.path, pathOf(jinx('BOTTOM', 8008), approved(), '16.25')?.why,
+    pathOf(jinx('TOP', 8008))?.why], [[], 'patch', 'none']);
+  const scene = sceneOf(overlayView(live(500, []), [], items)!, items, false, 'No approved build for this pick');
+  assert.deepEqual([scene.cs, scene.title, scene.bar], ['80+', 'No approved build for this pick', null]);
+});
+
+test('stays closed outside normal Summoner\u2019s Rift games', () => {
+  const mode = (gameMode: string, mapNumber: number) => supported({ gameData: { gameMode, mapNumber } });
+  assert.deepEqual([mode('CLASSIC', 11), mode('PRACTICETOOL', 11), mode('ARAM', 12), mode('CLASSIC', 12), supported(null)], [true, true, false, false, false]);
+});
+
+test('no running game reads as null instead of failing', async () => {
+  const server = createServer((_, response) => response.end('{}')); // Not HTTPS, so not the game.
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as { port: number };
+  assert.equal(await readGame(port), null);
+  await new Promise(resolve => server.close(resolve));
+  assert.equal(await readGame(port), null);
+});
+
+test('only the signed game program in the League folder is trusted', () => {
+  const owner = { listeners: [{ address: '127.0.0.1', pid: 5 }], path: 'C:\\Riot\\Game\\League of Legends.exe', signature: 'Valid', signer: 'Riot Games, Inc.' };
+  const reject = (change: object) => rejectOwner({ ...owner, ...change }, { pid: 5 }, 'C:\\Riot', 'Game\\League of Legends.exe');
+  assert.equal(reject({}), null);
+  assert.match(reject({ path: 'C:\\Temp\\League of Legends.exe' })!, /not Game/);
+  assert.match(reject({ signature: 'NotSigned' })!, /not signed/);
 });
