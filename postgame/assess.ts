@@ -12,14 +12,13 @@ export type Compared = {
 export type Comparison = { basis: "champion" | "role" | null; games: number; champions: number; metrics: Compared[] };
 export type FindingCode = "objective" | "lead" | "swing" | "early" | "zone" | "conversion" | MetricKey;
 export type Finding = { code: FindingCode; weight: number; at: number | null; title: string; detail: string };
-export type Pattern = { code: FindingCode; games: number; wins: number; of: number; restGames: number; restWins: number };
 
 export const MIN_GAMES = 5;
-const MIN_CHAMPION_GAMES = 8;
-const LOWER_IS_BETTER: ReadonlySet<MetricKey> = new Set(["earlyDeaths", "deaths"]);
-const KEYS: MetricKey[] = ["gold10", "gold15", "csPerMinute", "earlyDeaths", "deaths", "killParticipation", "damageShare", "visionPerMinute"];
+export const MIN_CHAMPION_GAMES = 8;
+export const LOWER_IS_BETTER: ReadonlySet<MetricKey> = new Set(["earlyDeaths", "deaths"]);
+export const KEYS: MetricKey[] = ["gold10", "gold15", "csPerMinute", "earlyDeaths", "deaths", "killParticipation", "damageShare", "visionPerMinute"];
 /** Smaller gaps from the median are noise, even when a narrow usual range excludes them. */
-const NOTICEABLE: Record<MetricKey, number> = {
+export const NOTICEABLE: Record<MetricKey, number> = {
   gold10: 150, gold15: 250, csPerMinute: 0.4, earlyDeaths: 1, deaths: 1,
   killParticipation: 0.07, damageShare: 0.03, visionPerMinute: 0.2,
 };
@@ -46,6 +45,11 @@ function quantile(sorted: number[], q: number) {
   return sorted[low] + (sorted[Math.ceil(place)] - sorted[low]) * (place - low);
 }
 
+/** The number when it can be compared with other games, else null. */
+export function comparable(game: Game, key: MetricKey): number | null {
+  return key === "visionPerMinute" && game.minutes < VISION_MINUTES ? null : game.metrics[key];
+}
+
 /** Compare one game with the player's other games in that role, on that champion when
  * there are enough. The game itself never counts toward its own usual range. */
 export function compare(game: Game, games: Game[]): Comparison {
@@ -53,16 +57,14 @@ export function compare(game: Game, games: Game[]): Comparison {
   const champion = role.filter(other => other.champion === game.champion);
   const basis = champion.length >= MIN_CHAMPION_GAMES ? "champion" : role.length >= MIN_GAMES ? "role" : null;
   const others = basis === "champion" ? champion : role;
-  const read = (from: Game, key: MetricKey) =>
-    key === "visionPerMinute" && from.minutes < VISION_MINUTES ? null : from.metrics[key];
   return {
     basis, games: others.length, champions: new Set(others.map(other => other.champion)).size,
     metrics: KEYS.filter(key => !(key === "csPerMinute" && game.role === "SUPPORT")).map((key): Compared => {
       const value = game.metrics[key];
-      const seen = others.map(other => read(other, key)).filter(v => v !== null).sort((a, b) => a - b);
+      const seen = others.map(other => comparable(other, key)).filter(v => v !== null).sort((a, b) => a - b);
       if (seen.length < MIN_GAMES) return { key, value, usual: null, verdict: null };
       const usual = { low: quantile(seen, 0.25), mid: quantile(seen, 0.5), high: quantile(seen, 0.75), games: seen.length };
-      if (value === null || read(game, key) === null) return { key, value, usual, verdict: null };
+      if (value === null || comparable(game, key) === null) return { key, value, usual, verdict: null };
       const side = value < usual.low ? -1 : value > usual.high ? 1 : 0;
       if (side && Math.abs(value - usual.mid) < NOTICEABLE[key]) return { key, value, usual, verdict: "close" };
       const good = LOWER_IS_BETTER.has(key) ? -side : side;
@@ -200,17 +202,4 @@ export function assess(game: Game, games: Game[]) {
     improve: rank([...eventFindings(game), ...fromMetrics("worse")], 3),
     good: rank([...conversion(game), ...fromMetrics("better")], 3),
   };
-}
-
-/** Event findings that repeat. "Worse than usual" is left out because a quarter of games
- * land there by definition. */
-export function patterns(games: Game[]): Pattern[] {
-  const usable = games.filter(game => game.hasTimeline);
-  const codes = usable.map(game => new Set(eventFindings(game).map(finding => finding.code)));
-  const wins = (list: Game[]) => list.filter(game => game.won).length;
-  return [...new Set(codes.flatMap(set => [...set]))].map((code): Pattern => {
-    const hit = usable.filter((_, index) => codes[index].has(code));
-    const rest = usable.filter((_, index) => !codes[index].has(code));
-    return { code, games: hit.length, wins: wins(hit), of: usable.length, restGames: rest.length, restWins: wins(rest) };
-  }).filter(pattern => pattern.games >= 3).sort((a, b) => b.games - a.games);
 }

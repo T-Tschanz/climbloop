@@ -80,7 +80,7 @@ export function demoGames(): DemoGame[] {
       { at: 1_290_000, type: "DRAGON", ours: false }, { at: 1_441_000, type: "BARON_NASHOR", ours: false },
       { at: 1_930_000, type: "DRAGON", ours: false, sub: "ELDER_DRAGON" }],
   });
-  const rest = Array.from({ length: 13 }, (_, i) => {
+  const rest = Array.from({ length: 23 }, (_, i) => {
     const index = i + 1;
     const won = index % 2 === 0;
     const wave = ((index * 37) % 11 - 5) * 60;
@@ -89,7 +89,7 @@ export function demoGames(): DemoGame[] {
       by: n === 0 ? [8, 7] : [8] }));
     const kills = Array.from({ length: 3 + index % 5 }, (_, n) => ({ at: 330_000 + n * 240_000, help: n % 2 ? [2] : [] }));
     return demoGame({
-      index, won, kills, minutes: 25 + index % 8, laneGold: wave, cs: 6.2 + index % 5 * 0.3,
+      index, won, kills, minutes: 25 + index % 8, laneGold: wave, cs: (index < 10 ? 6.8 : 6.2) + index % 5 * 0.2,
       opponent: ["Syndra", "Yasuo", "Viktor", "Zed"][index % 4], champion: index % 5 === 4 ? "Orianna" : "Ahri",
       team: m => (won ? 230 : -210) * m + Math.sin(m / 3 + index) * 700, deaths,
       objectives: [{ at: 850_000, type: "DRAGON", ours: won },

@@ -3,12 +3,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { assess, compare, eventFindings, patterns, worstSwing } from "../postgame/assess";
+import { assess, compare, eventFindings, worstSwing } from "../postgame/assess";
 import { DEMO_PUUID, demoGame, demoGames, type DemoPlan } from "../postgame/demo";
 import { readGame, type Game } from "../postgame/game";
 import { build } from "../postgame/names";
 import { reviewPage, view } from "../postgame/page";
 import { GameStore } from "../postgame/store";
+import { difference, trends } from "../postgame/trends";
 import { parseRiotId, sync, waitForGame } from "../postgame/sync";
 
 function game(plan: Partial<DemoPlan> = {}): Game {
@@ -67,7 +68,6 @@ test("a missing timeline stays unknown", () => {
   assert.equal(read.metrics.earlyDeaths, null);
   assert.equal(read.metrics.deaths, 1);
   assert.deepEqual(eventFindings(read), []);
-  assert.deepEqual(patterns([read, read, read]), []);
 });
 
 test("a game is compared with other games only, and needs enough of them", () => {
@@ -147,12 +147,43 @@ test("vision is not judged in short games", () => {
   assert.notEqual(vision(30).verdict, null);
 });
 
-test("patterns need three games and count wins on both sides", () => {
+test("habits need three games and count wins, losses and recent games", () => {
   const early = { deaths: [{ at: 200_000 }, { at: 400_000 }] };
-  const games = [game({ index: 1, ...early }), game({ index: 2, won: false, ...early }), game({ index: 3 })];
-  assert.deepEqual(patterns(games), []);
-  const [pattern] = patterns([...games, game({ index: 4, won: false, ...early })]);
-  assert.deepEqual(pattern, { code: "early", games: 3, wins: 1, of: 4, restGames: 1, restWins: 1 });
+  const list = Array.from({ length: 16 }, (_, index) => game({ index, won: index % 2 === 0, ...(index < 2 || index > 13 ? early : {}) }));
+  const [habit] = trends(list)[0].habits;
+  assert.deepEqual(habit, { code: "early", all: { hits: 4, games: 16 }, won: { hits: 2, games: 8 }, lost: { hits: 2, games: 8 },
+    recent: { hits: 2, games: 10 }, before: { hits: 2, games: 6 } });
+  assert.deepEqual(trends(list.slice(0, 13))[0].habits, []);
+  assert.equal(trends(list.slice(0, 13))[0].before, null);
+});
+
+test("a change needs a real gap, and its direction follows the measure", () => {
+  const list = (value: (index: number) => Partial<DemoPlan>) => trends(Array.from({ length: 20 }, (_, index) => game({ index, ...value(index) })))[0];
+  const change = (trend: ReturnType<typeof list>, key: string) => trend.metrics.find(metric => metric.key === key)!.change;
+  assert.equal(change(list(index => ({ cs: index < 10 ? 7.5 : 6.5 })), "csPerMinute"), "better");
+  assert.equal(change(list(index => ({ cs: index < 10 ? 6.6 : 6.5 })), "csPerMinute"), null);
+  // The same gap in averages, hidden in games that vary far more.
+  assert.equal(change(list(index => ({ cs: (index < 10 ? 7.5 : 6.5) + (index % 2 ? 3 : -3) })), "csPerMinute"), null);
+  const deaths = list(index => ({ deaths: Array.from({ length: index < 10 ? 6 : 2 }, (_, n) => ({ at: 900_000 + n * 60_000 })) }));
+  assert.equal(change(deaths, "deaths"), "worse");
+  assert.equal(difference([1, 1, 1, 1], [9, 9, 9, 9], 1), null);
+});
+
+test("trends are split by role and champion, and mixed roles have no numbers", () => {
+  const mid = Array.from({ length: 11 }, (_, index) => game({ index, champion: index < 8 ? "Ahri" : "Orianna" }));
+  const top = Array.from({ length: 5 }, (_, index) => game({ index: 20 + index, position: "TOP" }));
+  const all = trends([...mid, ...top]);
+  assert.deepEqual(all.map(t => [t.role, t.champion, t.games]), [["MID", null, 11], ["MID", "Ahri", 8], ["TOP", null, 5], [null, null, 16]]);
+  assert.deepEqual(all.at(-1)!.metrics, []);
+  const { points } = all[1].metrics[0];
+  assert.ok(points[0].at < points.at(-1)!.at);
+  assert.deepEqual(trends(mid.slice(0, 4)), []);
+});
+
+test("deaths by time only count games that lasted that long", () => {
+  const list = [0, 1, 2, 3, 4].map(index => game({ index, minutes: index ? 19 : 35, deaths: index ? [{ at: 660_000 }] : [{ at: 1_860_000 }] }));
+  assert.deepEqual(trends(list)[0].phases.map(phase => [phase.name, phase.games, phase.perGame]),
+    [["0 to 10 min", 5, 0], ["10 to 20 min", 5, 0.8], ["20 to 30 min", 1, 0], ["After 30 min", 1, 1]]);
 });
 
 test("the build lists each boot and finished item once, only for a known patch", () => {

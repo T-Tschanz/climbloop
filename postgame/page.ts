@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
-import { assess, clock, followed, metricName, patterns, show, type FindingCode, type Pattern } from "./assess";
+import { assess, clock, followed, metricName, show, type FindingCode } from "./assess";
 import type { Death, Game } from "./game";
 import { build, withDisplayNames, type Names } from "./names";
+import { trends, type Trend } from "./trends";
 
 const ROLE = { TOP: "Top", JUNGLE: "Jungle", MID: "Mid", BOTTOM: "Bot", SUPPORT: "Support" };
 const KIND: Record<Death["kind"], string> = {
@@ -20,10 +21,32 @@ const PATTERN: Partial<Record<FindingCode, string>> = {
   zone: "You died three or more times in the same area outside your lane",
 };
 
-function patternDetail({ code, games, wins, restGames, restWins }: Pattern): string {
-  // A thrown lead is a loss by definition, so its win count says nothing.
-  if (code === "lead") return "";
-  return `You won ${wins} of those ${games}` + (restGames ? `, and ${restWins} of the other ${restGames}.` : ".");
+const of = ({ hits, games }: { hits: number; games: number }) => `${hits} of ${games}`;
+
+function trendView(trend: Trend) {
+  const { role, recent, before } = trend;
+  const name = (key: Trend["metrics"][number]["key"]) => role ? metricName(key, role)
+    : key === "gold10" || key === "gold15" ? `Gold against your opponent at ${key === "gold10" ? 10 : 15}` : metricName(key, "MID");
+  return {
+    label: trend.champion ? `${trend.champion} ${ROLE[role!].toLowerCase()}` : role ? ROLE[role] : "All roles", games: trend.games,
+    record: before ? `You won ${recent.hits} of your last ${recent.games} games here, and ${of(before)} before that.`
+      : `You won ${of(recent)} games here. Changes appear once there are ${trend.needed} games.`,
+    habits: trend.habits.map(({ code, all, won, lost, recent: now, before: then }) => ({
+      title: PATTERN[code]!, count: `${of(all)} games`,
+      detail: [
+        // A thrown lead is a loss by definition, so its win count says nothing.
+        code === "lead" ? "" : `It happened in ${of(won)} wins and ${of(lost)} losses.`,
+        then ? `Last ${now.games} games: ${now.hits}. Before that: ${of(then)}.` : "",
+      ].filter(Boolean).join(" "),
+    })),
+    metrics: trend.metrics.map(({ key, recent: now, before: then, wins, losses, change, split, points }) => ({
+      name: name(key), change, split,
+      now: show(key, now), then: then === null ? null : show(key, then),
+      wins: show(key, wins), losses: show(key, losses),
+      points: points.map(point => ({ ...point, shown: show(key, point.value) })),
+    })),
+    zones: trend.zones, phases: trend.phases, deaths: trend.deaths,
+  };
 }
 
 function moments(game: Game) {
@@ -58,17 +81,19 @@ function kills(game: Game) {
   };
 }
 
-export function view(games: Game[], names: Map<string, Names>) {
-  const ordered = games.map(game => withDisplayNames(game, names.get(game.patch))).sort((a, b) => b.playedAt.localeCompare(a.playedAt));
+/** Trends can use more games than the page lists one by one. */
+export function view(games: Game[], names: Map<string, Names>, history = games) {
+  const prepare = (list: Game[]) => list.map(game => withDisplayNames(game, names.get(game.patch)))
+    .sort((a, b) => b.playedAt.localeCompare(a.playedAt));
+  const ordered = prepare(games);
   return {
-    patterns: patterns(ordered).map(pattern => ({
-      title: PATTERN[pattern.code]!, count: `${pattern.games} of ${pattern.of} games`, detail: patternDetail(pattern) })),
+    trends: trends(prepare(history)).map(trendView),
     games: ordered.map(game => {
       const { comparison, improve, good } = assess(game, ordered);
       const patch = names.get(game.patch);
       const where = comparison.basis === "champion" ? `${game.champion} ${ROLE[game.role].toLowerCase()}` : ROLE[game.role].toLowerCase();
       return {
-        playedAt: game.playedAt, leadName: game.role === "JUNGLE" ? "Your lead over the enemy jungler" : "Your lead over your lane opponent",
+        id: game.id, playedAt: game.playedAt, leadName: game.role === "JUNGLE" ? "Your lead over the enemy jungler" : "Your lead over your lane opponent",
         champion: game.champion, opponent: game.opponent, role: ROLE[game.role], won: game.won,
         score: `${game.score.kills} / ${game.score.deaths} / ${game.score.assists}`,
         length: clock(game.minutes * 60_000), patch: game.patch,
@@ -89,9 +114,9 @@ export function view(games: Game[], names: Map<string, Names>) {
 }
 
 /** Self-contained page. Every name travels as JSON and is inserted with textContent. */
-export function reviewPage(games: Game[], names: Map<string, Names>, options: { label: string; note?: string }): string {
+export function reviewPage(games: Game[], names: Map<string, Names>, options: { label: string; note?: string }, history = games): string {
   const asset = (name: string) => readFileSync(new URL(`./page/${name}`, import.meta.url), "utf8");
-  const json = JSON.stringify({ ...view(games, names), ...options }).replace(/</g, "\\u003c");
+  const json = JSON.stringify({ ...view(games, names, history), ...options }).replace(/</g, "\\u003c");
   return asset("index.html").replace("/*STYLE*/", () => asset("style.css"))
     .replace("/*DATA*/", () => json).replace("/*SCRIPT*/", () => asset("page.js"));
 }
