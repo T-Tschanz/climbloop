@@ -157,6 +157,16 @@ test("habits need three games and count wins, losses and recent games", () => {
   assert.equal(trends(list.slice(0, 13))[0].before, null);
 });
 
+test("a thrown lead still counts as a swing the player died in", () => {
+  const team = (m: number) => m <= 20 ? m * 200 : 4000 - (m - 20) * 1500;
+  const list = [0, 1, 2, 3, 4].map(index => game({ index, won: false, team, deaths: [{ at: 1_290_000 }] }));
+  assert.ok(!eventFindings(list[0]).some(finding => finding.code === "swing"));
+  const habits = trends(list)[0].habits.map(habit => [habit.code, habit.all.hits]);
+  assert.deepEqual(new Map(habits as [string, number][]), new Map([["lead", 5], ["swing", 5]]));
+  // Five losses and no wins are nothing to compare.
+  assert.equal(trends(list)[0].metrics[0].wins, null);
+});
+
 test("a change needs a real gap, and its direction follows the measure", () => {
   const list = (value: (index: number) => Partial<DemoPlan>) => trends(Array.from({ length: 20 }, (_, index) => game({ index, ...value(index) })))[0];
   const change = (trend: ReturnType<typeof list>, key: string) => trend.metrics.find(metric => metric.key === key)!.change;
@@ -182,8 +192,9 @@ test("trends are split by role and champion, and mixed roles have no numbers", (
 
 test("deaths by time only count games that lasted that long", () => {
   const list = [0, 1, 2, 3, 4].map(index => game({ index, minutes: index ? 19 : 35, deaths: index ? [{ at: 660_000 }] : [{ at: 1_860_000 }] }));
-  assert.deepEqual(trends(list)[0].phases.map(phase => [phase.name, phase.games, phase.perGame]),
-    [["0 to 10 min", 5, 0], ["10 to 20 min", 5, 0.8], ["20 to 30 min", 1, 0], ["After 30 min", 1, 1]]);
+  assert.deepEqual(trends(list)[0].phases.map(phase => [phase.name, phase.games, Math.round(phase.rate * 100) / 100]),
+    // Four deaths in 4 x 9 + 10 minutes, then one death in the five minutes after 30.
+    [["0 to 10 min", 5, 0], ["10 to 20 min", 5, 0.87], ["20 to 30 min", 1, 0], ["After 30 min", 1, 2]]);
 });
 
 test("the build lists each boot and finished item once, only for a known patch", () => {

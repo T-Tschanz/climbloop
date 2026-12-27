@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { assess, clock, followed, metricName, show, type FindingCode } from "./assess";
+import { assess, clock, followed, metricName, show, type FindingCode, type MetricKey } from "./assess";
 import type { Death, Game } from "./game";
 import { build, withDisplayNames, type Names } from "./names";
 import { trends, type Trend } from "./trends";
@@ -18,10 +18,13 @@ const PATTERN: Partial<Record<FindingCode, string>> = {
   lead: "Your team led by 3k gold or more and lost",
   swing: "Your team lost 3.5k gold or more in a three-minute stretch where you died",
   early: "You died twice or more before 10 minutes",
-  zone: "You died three or more times in the same area outside your lane",
+  zone: "You died three or more times in one area (your own lane not counted)",
 };
 
 const of = ({ hits, games }: { hits: number; games: number }) => `${hits} of ${games}`;
+
+const average = (key: MetricKey, value: number | null) =>
+  value === null || /gold|kill|damage/.test(key) ? show(key, value) : value.toFixed(1);
 
 function trendView(trend: Trend) {
   const { role, recent, before } = trend;
@@ -32,7 +35,7 @@ function trendView(trend: Trend) {
     record: before ? `You won ${recent.hits} of your last ${recent.games} games here, and ${of(before)} before that.`
       : `You won ${of(recent)} games here. Changes appear once there are ${trend.needed} games.`,
     habits: trend.habits.map(({ code, all, won, lost, recent: now, before: then }) => ({
-      title: PATTERN[code]!, count: `${of(all)} games`,
+      title: code === "zone" && role === "JUNGLE" ? "You died three or more times in one area" : PATTERN[code]!, count: `${of(all)} games`,
       detail: [
         // A thrown lead is a loss by definition, so its win count says nothing.
         code === "lead" ? "" : `It happened in ${of(won)} wins and ${of(lost)} losses.`,
@@ -41,8 +44,9 @@ function trendView(trend: Trend) {
     })),
     metrics: trend.metrics.map(({ key, recent: now, before: then, wins, losses, change, split, points }) => ({
       name: name(key), change, split,
-      now: show(key, now), then: then === null ? null : show(key, then),
-      wins: show(key, wins), losses: show(key, losses),
+      now: average(key, now), then: then === null ? null : average(key, then),
+      results: wins === null || losses === null ? "Too few wins or losses to compare."
+        : `${average(key, wins)} in wins, ${average(key, losses)} in losses${split ? ", a clear gap" : ""}.`,
       points: points.map(point => ({ ...point, shown: show(key, point.value) })),
     })),
     zones: trend.zones, phases: trend.phases, deaths: trend.deaths,

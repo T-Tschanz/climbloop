@@ -83,7 +83,9 @@ async function main() {
   }
   const games = store.games().slice(0, count);
   if (!games.length) throw new Error("Riot has no ranked solo games of 10 minutes or longer for this account.");
-  await save(store.folder, games, { label: `${name}#${tag}, last ${games.length} ranked solo games`, note }, store.games().slice(0, HISTORY));
+  const history = store.games().slice(0, HISTORY);
+  const trendsFrom = history.length > games.length ? `, trends from the last ${history.length}` : "";
+  await save(store.folder, games, { label: `${name}#${tag}, last ${games.length} ranked solo games${trendsFrom}`, note }, history);
 }
 
 main().catch(error => {

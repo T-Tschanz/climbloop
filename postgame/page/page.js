@@ -275,7 +275,7 @@ function showTrend(trend, body) {
       make("h3", metric.name, card);
       const line = make("p", metric.then === null ? `Average ${metric.now}` : `${metric.now} in the last 10 games, ${metric.then} before`, card);
       if (metric.change) { line.append(". "); make("span", CHANGE[metric.change], line, "nowrap " + metric.change); }
-      make("p", `${metric.wins} in wins, ${metric.losses} in losses${metric.split ? ", a clear gap" : ""}.`, card, metric.split ? "" : "quiet");
+      make("p", metric.results, card, metric.split ? "" : "quiet");
       history(card, metric);
     }
   } else make("p", "Pick a role above. These numbers mean different things in different roles.", numbers, "quiet");
@@ -285,8 +285,8 @@ function showTrend(trend, body) {
     const places = make("div", null, section, "places");
     bars(make("div", null, places, "panel"), [["Area"], ["Deaths", "num"], ["Games", "num"]],
       trend.zones.map(zone => ({ cells: [zone.name, zone.deaths, zone.games], size: zone.deaths })));
-    bars(make("div", null, places, "panel"), [["Time"], ["Deaths per game", "num"], ["Games", "num"]],
-      trend.phases.map(phase => ({ cells: [phase.name, phase.perGame.toFixed(1), phase.games], size: phase.perGame })));
+    bars(make("div", null, places, "panel"), [["Time"], ["Deaths per 10 min", "num"], ["Games", "num"]],
+      trend.phases.map(phase => ({ cells: [phase.name, phase.rate.toFixed(1), phase.games], size: phase.rate })));
   }
   make("p", "\u201cLately\u201d and \u201ca clear gap\u201d appear only when two groups of games differ by more than your games usually vary. That can still be chance, a new patch or different opponents, and it does not show what caused a result.", body, "quiet");
 }

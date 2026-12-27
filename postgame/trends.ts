@@ -1,5 +1,5 @@
 import {
-  comparable, eventFindings, KEYS, LOWER_IS_BETTER, MIN_CHAMPION_GAMES, MIN_GAMES, NOTICEABLE, type FindingCode, type MetricKey,
+  comparable, diedInSwing, eventFindings, KEYS, LOWER_IS_BETTER, MIN_CHAMPION_GAMES, MIN_GAMES, NOTICEABLE, type FindingCode, type MetricKey,
 } from "./assess";
 import type { Game } from "./game";
 
@@ -7,7 +7,7 @@ type Share = { hits: number; games: number };
 type Direction = "better" | "worse" | null;
 export type TrendMetric = {
   key: MetricKey;
-  /** Averages. Null when no game in that part has the number. */
+  /** Averages. Null when no game in that part has the number, and for wins and losses under MIN_GAMES. */
   recent: number | null; before: number | null; wins: number | null; losses: number | null;
   /** How the recent games differ from the earlier ones. Null when it could easily be chance. */
   change: Direction;
@@ -25,8 +25,8 @@ export type Trend = {
   habits: Habit[]; metrics: TrendMetric[];
   deaths: number;
   zones: { name: string; deaths: number; games: number }[];
-  /** Deaths in each stretch, only over games that reached it. */
-  phases: { name: string; perGame: number; games: number }[];
+  /** Deaths per ten minutes played in each stretch, since many games end partway through one. */
+  phases: { name: string; rate: number; games: number }[];
 };
 
 const RECENT = 10;
@@ -58,7 +58,12 @@ function trend(games: Game[], role: Trend["role"], champion: string | null): Tre
   const wins = (list: Game[]): Share => ({ hits: list.filter(game => game.won).length, games: list.length });
 
   const recorded = (list: Game[]) => list.filter(game => game.hasTimeline);
-  const codes = new Map(games.map(game => [game, new Set(eventFindings(game).map(finding => finding.code))]));
+  const codes = new Map(games.map((game): [Game, Set<FindingCode>] => {
+    const found = new Set(eventFindings(game).map(finding => finding.code));
+    // One game reports a lost lead instead of the swing, but both count when looking for habits.
+    if (diedInSwing(game)) found.add("swing");
+    return [game, found];
+  }));
   const share = (list: Game[], code: FindingCode): Share =>
     ({ hits: recorded(list).filter(game => codes.get(game)!.has(code)).length, games: recorded(list).length });
   const habits = [...new Set([...codes.values()].flatMap(set => [...set]))].map((code): Habit => ({
@@ -75,7 +80,7 @@ function trend(games: Game[], role: Trend["role"], champion: string | null): Tre
     const gap = before && difference(now, then, NOTICEABLE[key] / 2);
     const seen = [...games].reverse().filter(game => comparable(game, key) !== null);
     return {
-      key, recent: mean(now), before: before && mean(then), wins: mean(won), losses: mean(lost),
+      key, recent: mean(now), before: before && mean(then), wins: won.length < MIN_GAMES ? null : mean(won), losses: lost.length < MIN_GAMES ? null : mean(lost),
       change: !gap ? null : gap > 0 === LOWER_IS_BETTER.has(key) ? "worse" : "better",
       split: difference(won, lost, NOTICEABLE[key] / 2) !== null,
       points: seen.map((game, index) => ({
@@ -101,8 +106,9 @@ function trend(games: Game[], role: Trend["role"], champion: string | null): Tre
     phases: PHASES.map(([from, to]) => {
       const reached = recorded(games).filter(game => game.minutes > from);
       const deaths = reached.flatMap(game => game.deaths).filter(({ at }) => at >= from * 60_000 && at < to * 60_000).length;
+      const played = reached.reduce((total, game) => total + Math.min(game.minutes, to) - from, 0);
       return { name: to === Infinity ? `After ${from} min` : `${from} to ${to} min`, games: reached.length,
-        perGame: reached.length ? deaths / reached.length : 0 };
+        rate: 10 * deaths / Math.max(1, played) };
     }).filter(phase => phase.games),
   };
 }

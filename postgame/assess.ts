@@ -84,6 +84,12 @@ export function worstSwing(game: Game, after = 0): { from: number; to: number; c
   return worst;
 }
 
+/** The player died while the team's gold position fell the most. */
+export function diedInSwing(game: Game): boolean {
+  const swing = worstSwing(game);
+  return swing !== null && swing.change <= -BIG_SWING && game.deaths.some(({ at }) => at >= swing.from && at <= swing.to);
+}
+
 /** The objective fell while the player who died was still out of play. */
 export function followed({ at, objective }: Pick<Kill, "at" | "objective">): boolean {
   return objective !== null && objective.seconds >= OBJECTIVE_AFTER_SECONDS && objective.seconds <= outOfPlaySeconds(at);
