@@ -48,6 +48,16 @@ Double-click `desktop/companion/ClimbLoop-Draft.cmd`, or run `npm run draft:comp
 - `companion/counters.ts` keeps counterpicks out of real drafts until the owner reviews them and `npm --prefix desktop run approve-counters` saves an approved copy, and hides them on any other patch. The owner approved the first lists on 25 December 2026.
 - One live draft was followed on patch 16.24 (24 December 2026). Picks, bans, pick turns, ally role swaps and the move to loading were right. Champion trades, a change to your own role, pick order swaps, dodges and reconnecting mid-draft remain unverified live.
 
+## In-game overlay preview (invented game only)
+
+`npm --prefix desktop run overlay-preview` downloads the current item prices and pictures from Data Dragon and builds `desktop/dist/ClimbLoop-Overlay.html`, which then works offline. It draws the overlay over a sketched game screen and plays an invented game. Nothing connects to League, and the example build is not from the collected statistics.
+
+- `overlay/view.ts` takes the format of the game's own Live Client Data, so a real game can later feed the same code. It passes on only the player's own CS, gold and items.
+- League rounds the live CS down to tens on purpose ([Riot's explanation](https://github.com/RiotGames/developer-relations/issues/416)). The overlay shows it as a minimum, such as 80+, and does not work the exact number out from gold.
+- `overlay/items.ts` prices the item being built after the parts already owned. It follows the build order unless more gold has gone into a later item.
+- The panel changes numbers only. It has no alerts, enemy cooldowns or instructions. Check [Riot's policy](https://support-developer.riotgames.com/hc/en-us/articles/22698698001939-League-of-Legends) again before connecting it to a real game.
+- There is no window that sits on top of League yet. The Edge app window used for drafts cannot be see-through or let clicks pass to the game, so that needs a small native window, and League in borderless mode.
+
 ## Implementation boundaries
 
 - `lib/draft/session.ts` tracks revisions, session boundaries, confirmed choices and monotonic expiry. `desktop/client/index.ts` projects client-shaped events and reconciles a subscription with a fresh snapshot. It requires an injected verified reader. Only fake transports have been exercised.
