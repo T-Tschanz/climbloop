@@ -1,4 +1,4 @@
-import type { DraftCatalog, Trait } from "./catalog";
+import type { DraftCatalog, Plan, Trait } from "./catalog";
 import type { DraftSnapshot } from "./contracts";
 
 export function composition(snapshot: DraftSnapshot, catalog: DraftCatalog) {
@@ -24,7 +24,8 @@ export function composition(snapshot: DraftSnapshot, catalog: DraftCatalog) {
 
 // Hand-authored ranking points for comparing the two pilot archetypes only.
 // They are neither calibrated probabilities nor observations of match outcomes.
-export function explain(profile: "sustained" | "survival", c: ReturnType<typeof composition>) {
+export function explain(profile: Plan, c: ReturnType<typeof composition>) {
+  if (profile === "popular") return { score: 0, reasons: ["Ordered by how often players choose it."] };
   if (c.coverage < 10) return { score: 0, reasons: ["Incomplete champion data. Showing the default order."] };
   if (profile === "sustained") {
     const reasons = [

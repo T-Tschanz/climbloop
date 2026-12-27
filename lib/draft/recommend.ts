@@ -10,6 +10,7 @@ export function recommend(snapshot: DraftSnapshot, catalog: DraftCatalog): Recom
   };
   assertPublicV1(snapshot);
   assertPublicV1(catalog);
+  if (catalog.source === "unreviewed") return { ...result, reason: "These options have not been reviewed yet." };
   if (snapshot.queue !== 420 || snapshot.map !== 11 || snapshot.map !== catalog.map ||
       !snapshot.patch || snapshot.patch !== catalog.patch)
     return { ...result, reason: "Unsupported queue, map or patch." };
