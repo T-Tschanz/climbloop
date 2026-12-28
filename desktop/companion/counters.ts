@@ -17,10 +17,10 @@ const REVIEWS = join(root, '..', 'ClimbLoop-review', 'outputs', 'postgame');
 export const ROLES: Role[] = ['TOP', 'JUNGLE', 'MID', 'BOTTOM', 'SUPPORT'];
 /** Games in the exact matchup before the panel says more than "too few games". */
 export const MIN_GAMES = 10;
-/** Only top and mid. `analysis/draft/lane-signal.mjs` on 9,842 matches of patch 16.24 found lane gold
+/** Only top and mid. `analysis/draft/lane-signal.mjs` on 19,686 matches of patch 16.24 found lane gold
  * at 15 minutes depends on the matchup there, and found nothing beyond champion strength in the other
  * roles. The number is how many games a matchup needs before its own record gets half the weight. */
-const HALF_TRUST = { TOP: 32, MID: 72 };
+const HALF_TRUST = { TOP: 44, MID: 82 };
 type Lane = keyof typeof HALF_TRUST;
 const LANES = Object.keys(HALF_TRUST) as Lane[];
 const MIN_LEAD = 100;
