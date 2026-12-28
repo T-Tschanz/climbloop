@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClimbLoop overlay preview</title>
+<meta name="claude:search" content="A preview of an in-game overlay for League of Legends, drawn over a sketched game screen. Move through an invented game to see minion score, the item build path and the gold missing for each component. Dark, game-styled mock-up with a full and a compact size.">
+<style>/*STYLES*/</style>
+</head>
+<body>
+<header><h1>Overlay preview</h1><p>An invented Jinx game with real item prices from patch <span id="patch"></span>. It sits top right under the time, and you can drag it.</p></header>
+<div id="stage">
+  <svg viewBox="0 0 1920 1080" aria-hidden="true">
+    <defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#274a35"/><stop offset="1" stop-color="#16302b"/></linearGradient></defs>
+    <path fill="url(#g)" d="M0 0h1920v1080H0z"/>
+    <path fill="#1c4b57" d="M0 90 0 330Q420 420 700 250T1130 0H760Q600 130 380 130T0 90Z"/><path fill="#2a6470" d="M0 150V240Q400 330 640 190T980 0H880Q660 170 400 200T0 150Z"/>
+    <path fill="#6f6448" d="M250 1080Q720 620 1920 300V560Q1130 720 800 1080Z"/><path fill="#857855" d="M390 1080Q820 690 1920 372V480Q1050 690 660 1080Z"/>
+    <g fill="#12281f"><path d="M1200 0Q1290 170 1500 150T1920 60V0Z"/><path d="M1130 1080Q1250 830 1480 780T1920 690V1080Z"/><path d="M0 560Q190 560 270 700T170 1080H0Z"/></g>
+    <g fill="#1d4030"><circle cx="1330" cy="60" r="78"/><circle cx="1530" cy="70" r="92"/><circle cx="1750" cy="30" r="84"/><circle cx="1480" cy="890" r="96"/><circle cx="1690" cy="820" r="88"/><circle cx="70" cy="690" r="100"/><circle cx="150" cy="840" r="80"/></g>
+    <g id="units"></g>
+    <g fill="#091013" fill-opacity=".9" stroke="#3a4a4c" stroke-width="2"><path d="M530 1080V965l40-35h670l40 35v115Z"/><path d="M1610 770h310v310h-310Z"/><path d="M1560 0h360v44h-324Z"/></g>
+    <path fill="#1f3a2f" d="M1624 784h282v282h-282Z"/><path d="M1640 1050V800h250M1640 1050h250V800M1640 1050 1890 800" fill="none" stroke="#7d7253" stroke-width="12"/><path d="M1640 800 1890 1050" stroke="#2a6470" stroke-width="16"/>
+    <g fill="#26363a"><path d="M640 955h70v70h-70zM726 955h70v70h-70zM812 955h70v70h-70zM898 955h70v70h-70z"/><circle cx="586" cy="1005" r="44"/></g>
+    <path fill="#4c9b62" d="M640 1036h400v14H640z"/><path fill="#3f78b5" d="M640 1054h400v12H640z"/>
+    <g id="bag" fill="#26363a"></g>
+    <text id="time" x="1890" y="31" text-anchor="end"></text><text id="purse" x="1160" y="1062" text-anchor="middle"></text>
+  </svg>
+  <div id="overlay" class="panel" tabindex="0" role="group" aria-label="Overlay. Move it with the arrow keys."></div>
+</div>
+<section class="tools">
+  <div class="time"><button id="play" type="button">Play</button><input id="at" type="range" min="0" step="1" aria-label="Game time"><output id="clock" for="at"></output></div>
+  <div class="set" id="moments" role="group" aria-label="Moments in the game"></div>
+  <div class="set" id="sizes" role="group" aria-label="Overlay size"><button type="button" data-size="full">Full</button><button type="button" data-size="compact">Compact</button></div>
+</section>
+<section class="real">
+  <div><h2>At its size on a 1080p screen</h2><div id="actual" class="panel"></div></div>
+  <div class="notes">
+    <p><strong>CS moves in tens.</strong> League rounds the live number down on purpose, so 80+ means 80 to 89.</p>
+    <p><strong>It follows what you buy.</strong> If you put more gold into a later item, the overlay switches to that one.</p>
+    <p><strong>It shows only your own numbers.</strong> It has no alerts, enemy timers or instructions, to stay within Riot’s rules for apps.</p>
+  </div>
+</section>
+<footer>/*NOTICE*/</footer>
+<script type="application/json" id="data">/*DATA*/</script>
+<script>/*SCRIPT*/</script>
+</body>
+</html>
