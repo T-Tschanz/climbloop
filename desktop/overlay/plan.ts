@@ -19,6 +19,15 @@ export function supported(live: unknown): boolean {
   return mapNumber === 11 && MODES.includes(String(gameMode));
 }
 
+/** Draft, blind and quick play. Ranked is left out until Riot says the overlay is allowed there. */
+const QUEUES = [400, 430, 490];
+export const practice = (live: unknown) => record(record(live).gameData).gameMode === 'PRACTICETOOL';
+
+/** Whether the overlay may open. The live data does not tell ranked from normal games, so the queue
+ * comes from the League client, and any queue not listed, or not known, keeps the overlay closed. */
+export const allowed = (live: unknown, queue: number | null): boolean =>
+  supported(live) && (practice(live) || (queue !== null && QUEUES.includes(queue)));
+
 /** Chooses the approved build for the player's champion and role. Among several it takes the one
  * closest to the runes they brought, then the most played. */
 export function planFor(live: unknown, options: Options | null, patch: string, champions: Named, items: Items): Plan | null {

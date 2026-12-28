@@ -6,7 +6,7 @@ import { parseOptions } from '../companion/options';
 import { demoGame, LENGTH, PATH, VISITS } from '../overlay/demo';
 import { progress, quote, type Items } from '../overlay/items';
 import { readGame } from '../overlay/live';
-import { planFor, supported } from '../overlay/plan';
+import { allowed, planFor, supported } from '../overlay/plan';
 import { sceneOf } from '../overlay/scene';
 import { overlayView } from '../overlay/view';
 
@@ -131,6 +131,14 @@ test('shows no build that is unreviewed, for another patch or for another role',
 test('stays closed outside normal Summoner\u2019s Rift games', () => {
   const mode = (gameMode: string, mapNumber: number) => supported({ gameData: { gameMode, mapNumber } });
   assert.deepEqual([mode('CLASSIC', 11), mode('PRACTICETOOL', 11), mode('ARAM', 12), mode('CLASSIC', 12), supported(null)], [true, true, false, false, false]);
+});
+
+test('ranked, unlisted and unknown queues keep the overlay closed', () => {
+  const game = (gameMode: string) => ({ gameData: { gameMode, mapNumber: 11 } });
+  for (const queue of [420, 440, 700, 0, null]) assert.equal(allowed(game('CLASSIC'), queue), false, `queue ${queue}`);
+  for (const queue of [400, 430, 490]) assert.equal(allowed(game('CLASSIC'), queue), true);
+  assert.equal(allowed(game('PRACTICETOOL'), null), true);
+  assert.equal(allowed({ gameData: { gameMode: 'ARAM', mapNumber: 12 } }, 400), false);
 });
 
 test('no running game reads as null instead of failing', async () => {

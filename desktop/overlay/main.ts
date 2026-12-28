@@ -1,12 +1,14 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { verifyGame } from '../client/owner';
-import { patchOf } from '../client/local';
+import { verifyGame, verifyLeague } from '../client/owner';
+import { LocalClient, parseLock, patchOf } from '../client/local';
 import { loadNames } from '../companion/names';
 import { APPROVED, loadOptions } from '../companion/options';
 import { loadAll, loadItems } from './data';
 import { demoGame, LENGTH, PATH, SPEED, VISITS } from './demo';
 import { PORT, readGame } from './live';
-import { planFor, supported, WITHOUT, type Plan } from './plan';
+import { allowed, planFor, practice, supported, WITHOUT, type Plan } from './plan';
 import { sceneOf } from './scene';
 import { overlayView } from './view';
 import { openOverlay } from './window';
@@ -39,6 +41,13 @@ async function invented() {
   }
   await pause(8000);
   overlay.close();
+}
+
+/** The current queue from the League client, checked the same way as for drafts. */
+async function readQueue(): Promise<number> {
+  const lock = parseLock(await readFile(join(values.league, 'lockfile'), 'utf8'));
+  const client = await LocalClient.connect(lock, found => verifyLeague(found, values.league));
+  try { return (await client.context()).queue; } finally { client.close(); }
 }
 
 /** Follows one real game from its first readable moment until it stops answering. */
@@ -79,6 +88,12 @@ else {
     const live = await readGame();
     // Loading screens answer without a player, and other modes stay closed.
     if (live !== null && supported(live) && overlayView(live, [], {})) {
+      const queue = practice(live) ? null : await readQueue().catch(() => null);
+      if (!allowed(live, queue)) {
+        log(queue === null ? 'Overlay closed: the queue could not be read.' : `Overlay closed: it is off in queue ${queue}.`);
+        await pause(20_000);
+        continue;
+      }
       await follow().catch(async error => {
         log('Overlay off: ' + (error as Error).message);
         await pause(20_000);
