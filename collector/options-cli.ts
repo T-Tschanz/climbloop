@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 import { buildOptions, type OptionsFile } from "../lib/draft/catalog-build/options";
 import { buildStatic, releaseFor } from "../lib/draft/catalog-build/static-data";
 import { staticData } from "./data-dragon";
-import type { PopulationRow } from "./normalize";
+import { newestPatch, type PopulationRow } from "./normalize";
 import { reviewPage } from "./review-page";
 
 async function load(version: string) {
@@ -29,9 +29,7 @@ async function main() {
   }
   const rows = readFileSync(join(values.folder, "matches.jsonl"), "utf8").split("\n").filter(Boolean)
     .flatMap(line => (JSON.parse(line) as { rows: PopulationRow[] }).rows);
-  const games = new Map<string, number>();
-  for (const { patch } of rows) games.set(patch, (games.get(patch) ?? 0) + 1);
-  const patch = values.patch ?? [...games].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const patch = values.patch ?? newestPatch(new Set(rows.map(row => row.patch)));
   if (!patch) throw new Error("No collected matches in that folder.");
   const version = releaseFor(patch, await staticData("/api/versions.json"));
   if (!version) throw new Error(`Riot has no static data for patch ${patch}.`);
@@ -40,7 +38,7 @@ async function main() {
   writeFileSync(join(values.folder, "options.json"), JSON.stringify(file, null, 1));
   writeFileSync(page, reviewPage(file, data));
   const options = file.groups.flatMap(group => group.options);
-  console.log(`Patch ${patch} with static data ${version}: ${options.length} options for ${file.groups.length} champion and role pairs.`);
+  console.log(`Patch ${patch} with static data ${version}, ${file.matches} matches: ${options.length} options for ${file.groups.length} champion and role pairs.`);
   console.log(`${options.filter(option => option.path.length === 3).length} options have a three-item path. ${file.rejectedPages} pages were rejected as illegal.`);
   console.log(`Review page: ${page}`);
 }

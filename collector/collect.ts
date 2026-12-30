@@ -1,21 +1,33 @@
 import { RANKED_SOLO_QUEUE_ID, RIOT_PLATFORM_TO_REGION, type RiotPlatform } from "../lib/riot-api";
 import type { PacedClient } from "./client";
-import { bootUpgrades, completedItems, normalizeMatch, patchOf, type ItemRules } from "./normalize";
+import { releaseFor } from "../lib/draft/catalog-build/static-data";
+import { bootUpgrades, comparePatches, completedItems, normalizeMatch, patchOf } from "./normalize";
 import type { MatchStore } from "./store";
 
 export const LADDER_TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND"] as const;
 export type Options = {
   platform: RiotPlatform; tiers: readonly (typeof LADDER_TIERS)[number][];
   matches: number; days: number; perPlayer: number; timelines: boolean;
+  patch?: string; // The newest patch Riot has published data for, unless given.
+  players?: readonly string[]; // Sample these instead of today's ladder.
 };
 export type Deps = {
   client: Pick<PacedClient, "get">; store: MatchStore;
   staticData: (path: string) => Promise<unknown>;
   now?: () => number; random?: () => number;
+  started?: (patch: string) => void;
   progress?: (matches: number) => void; stopped?: () => boolean;
 };
 
-const MAX_PAGE = 40; // Deep pages are mostly inactive accounts; empty ones shrink the range below.
+export const DIVISIONS = ["I", "II", "III", "IV"] as const;
+export const MAX_PAGE = 40; // Deep pages are mostly inactive accounts; empty ones shrink the range below.
+
+export function ladderPage(platform: RiotPlatform, tier: string, division: string, page: number) {
+  return [platform, `/lol/league/v4/entries/RANKED_SOLO_5x5/${tier}/${division}?page=${page}`] as const;
+}
+export function puuidsOf(entries: unknown): string[] {
+  return Array.isArray(entries) ? entries.map(e => e?.puuid).filter((p): p is string => typeof p === "string") : [];
+}
 
 function shuffle<T>(values: T[], random: () => number) {
   for (let i = values.length - 1; i > 0; i--) {
@@ -25,8 +37,8 @@ function shuffle<T>(values: T[], random: () => number) {
   return values;
 }
 
-/** Sample ranked players at random, then keep every slot of their recent matches. Players exist
- * only in memory: each run draws a fresh sample, so no identities need to be saved. */
+/** Sample ranked players at random, then keep every slot of their recent matches on
+ * one patch. This saves no identities. Only `players.ts` does, when asked to. */
 export async function collect(options: Options, deps: Deps): Promise<number> {
   const { client, store, staticData } = deps;
   const random = deps.random ?? Math.random;
@@ -34,25 +46,57 @@ export async function collect(options: Options, deps: Deps): Promise<number> {
   const since = Math.floor(((deps.now ?? Date.now)() - options.days * 86_400_000) / 1000);
   const versions = await staticData("/api/versions.json");
   if (!Array.isArray(versions)) throw new Error("Data Dragon did not return its version list.");
-  const itemsByPatch = new Map<string, ItemRules>();
-  const itemsFor = async (patch: string) => {
-    let items = itemsByPatch.get(patch);
-    if (!items) {
-      const version = versions.find(v => typeof v === "string" && v.startsWith(`${patch}.`));
-      // An unlisted patch has unknown items, never the items of a neighbouring patch.
-      const data = version ? await staticData(`/cdn/${version}/data/en_US/item.json`) : null;
-      items = { completed: completedItems(data), boots: bootUpgrades(data) };
-      itemsByPatch.set(patch, items);
-    }
-    return items;
-  };
+  const patch = options.patch ?? patchOf({ info: { gameVersion: versions[0] } }) ?? "";
+  const release = releaseFor(patch, versions);
+  // Without the patch's own items, every saved build would be permanently blank.
+  if (!release) throw new Error(`Riot has not published item data for patch ${patch}. Its list starts at ${versions[0]}.`);
+  const items = await staticData(`/cdn/${release}/data/en_US/item.json`);
+  const rules = { completed: completedItems(items), boots: bootUpgrades(items) };
+  deps.started?.(patch);
 
-  const strata = options.tiers.flatMap(tier => ["I", "II", "III", "IV"].map(division =>
+  const strata = options.tiers.flatMap(tier => DIVISIONS.map(division =>
     ({ tier, division, lastPage: MAX_PAGE, used: new Set<number>() })));
   const players = new Set<string>();
   let added = 0;
   let playersBeforePass = 0;
+  const otherPatch = new Set<string>(); // Not saved, so a later run for that patch can still use them.
   const finished = () => added >= options.matches || deps.stopped?.() === true;
+
+  const visit = async (puuid: string) => {
+    players.add(puuid);
+    const ids = await client.get(region, `/lol/match/v5/matches/by-puuid/${encodeURIComponent(puuid)}/ids` +
+      `?queue=${RANKED_SOLO_QUEUE_ID}&startTime=${since}&count=${options.perPlayer}`);
+    for (const matchId of Array.isArray(ids) ? ids : []) {
+      if (finished()) break;
+      if (typeof matchId !== "string" || store.has(matchId) || otherPatch.has(matchId)) continue;
+      const path = `/lol/match/v5/matches/${encodeURIComponent(matchId)}`;
+      const match = await client.get(region, path);
+      const played = patchOf(match);
+      if (played !== null && played !== patch) {
+        otherPatch.add(matchId);
+        // Riot lists the newest match first, so the rest of this player's matches are older still.
+        if (comparePatches(played, patch) < 0) break;
+        continue;
+      }
+      // Validate before spending a second request on the timeline.
+      const usable = normalizeMatch(match, null, { completed: new Set(), boots: new Set() }, store.salt).length === 10;
+      const timeline = usable && options.timelines ? await client.get(region, `${path}/timeline`) : null;
+      const rows = usable ? normalizeMatch(match, timeline, rules, store.salt) : [];
+      store.add(matchId, rows);
+      if (rows.length) {
+        added++;
+        deps.progress?.(added);
+      }
+    }
+  };
+
+  if (options.players) {
+    for (const puuid of shuffle([...options.players], random)) {
+      if (finished()) break;
+      await visit(puuid);
+    }
+    return added;
+  }
 
   while (!finished()) {
     const open = strata.filter(s => s.used.size < s.lastPage);
@@ -69,37 +113,17 @@ export async function collect(options: Options, deps: Deps): Promise<number> {
       if (!pages.length) continue;
       const page = pages[Math.floor(random() * pages.length)];
       stratum.used.add(page);
-      const entries = await client.get(options.platform,
-        `/lol/league/v4/entries/RANKED_SOLO_5x5/${stratum.tier}/${stratum.division}?page=${page}`);
+      const entries = await client.get(...ladderPage(options.platform, stratum.tier, stratum.division, page));
       if (!Array.isArray(entries) || !entries.length) {
         stratum.lastPage = page - 1;
         for (const used of stratum.used) if (used >= page) stratum.used.delete(used);
         continue;
       }
       // A few players per page keeps the sample spread across the ladder.
-      const sample = shuffle(entries.map(e => e?.puuid).filter((p): p is string =>
-        typeof p === "string" && !players.has(p)), random).slice(0, 10);
+      const sample = shuffle(puuidsOf(entries).filter(p => !players.has(p)), random).slice(0, 10);
       for (const puuid of sample) {
         if (finished()) break;
-        players.add(puuid);
-        const ids = await client.get(region, `/lol/match/v5/matches/by-puuid/${encodeURIComponent(puuid)}/ids` +
-          `?queue=${RANKED_SOLO_QUEUE_ID}&startTime=${since}&count=${options.perPlayer}`);
-        for (const matchId of Array.isArray(ids) ? ids : []) {
-          if (finished()) break;
-          if (typeof matchId !== "string" || store.has(matchId)) continue;
-          const path = `/lol/match/v5/matches/${encodeURIComponent(matchId)}`;
-          const match = await client.get(region, path);
-          const patch = patchOf(match);
-          // Validate before spending a second request on the timeline.
-          const usable = patch !== null && normalizeMatch(match, null, { completed: new Set(), boots: new Set() }, store.salt).length === 10;
-          const timeline = usable && options.timelines ? await client.get(region, `${path}/timeline`) : null;
-          const rows = usable ? normalizeMatch(match, timeline, await itemsFor(patch), store.salt) : [];
-          store.add(matchId, rows);
-          if (rows.length) {
-            added++;
-            deps.progress?.(added);
-          }
-        }
+        await visit(puuid);
       }
     }
   }

@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+
 export type Fetch = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<Response>;
 export type Clock = { now(): number; sleep(ms: number): Promise<void> };
 type Limit = { max: number; windowMs: number };
@@ -80,4 +82,12 @@ export class PacedClient {
       await this.clock.sleep(1000 * 2 ** failures);
     }
   }
+}
+
+/** A client using RIOT_API_KEY from the environment or the given file. */
+export function clientFrom(envFile: string): PacedClient {
+  if (existsSync(envFile)) process.loadEnvFile(envFile);
+  const key = process.env.RIOT_API_KEY?.trim();
+  if (!key || key.includes("your-key")) throw new Error(`Add RIOT_API_KEY to ${envFile} first.`);
+  return new PacedClient(key);
 }
