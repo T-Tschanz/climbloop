@@ -1,10 +1,10 @@
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { isRiotPlatform } from "../lib/riot-api";
-import { PacedClient } from "./client";
+import { clientFrom } from "./client";
 import { collect, LADDER_TIERS, type Options } from "./collect";
 import { staticData } from "./data-dragon";
+import { loadPlayers } from "./players";
 import { MatchStore } from "./store";
 
 const { values } = parseArgs({ options: {
@@ -13,6 +13,9 @@ const { values } = parseArgs({ options: {
   matches: { type: "string", default: "5000" },
   days: { type: "string", default: "14" },
   "per-player": { type: "string", default: "10" },
+  patch: { type: "string" },
+  // Use the players saved by `npm run stats:players` instead of today's ladder.
+  "saved-players": { type: "boolean", default: false },
   "no-timelines": { type: "boolean", default: false },
   env: { type: "string", default: ".env.local" },
 } });
@@ -27,18 +30,15 @@ async function main() {
   const tiers = values.tiers.toUpperCase().split(",") as Options["tiers"];
   if (!isRiotPlatform(values.platform)) throw new Error(`Unknown platform ${values.platform}.`);
   if (tiers.some(tier => !LADDER_TIERS.includes(tier))) throw new Error(`--tiers accepts ${LADDER_TIERS.join(",")}.`);
+  const folder = join("outputs", "population", `${values.platform}-${[...tiers].sort().join("-").toLowerCase()}`);
   const options: Options = {
+    patch: values.patch, players: values["saved-players"] ? loadPlayers(folder) : undefined,
     platform: values.platform, tiers, timelines: !values["no-timelines"],
     matches: whole("matches", values.matches, 1_000_000), days: whole("days", values.days, 90),
     perPlayer: whole("per-player", values["per-player"], 100),
   };
-  if (existsSync(values.env)) process.loadEnvFile(values.env);
-  const key = process.env.RIOT_API_KEY?.trim();
-  if (!key || key.includes("your-key")) throw new Error(`Add RIOT_API_KEY to ${values.env} first.`);
-
-  const folder = join("outputs", "population", `${options.platform}-${[...tiers].sort().join("-").toLowerCase()}`);
+  const client = clientFrom(values.env);
   const store = new MatchStore(folder);
-  const client = new PacedClient(key);
   let stop = false;
   process.once("SIGINT", () => { stop = true; console.log("Finishing the current match. Press Ctrl+C again to quit now."); });
   console.log(`Saving to ${folder}, which already holds ${store.matches} matches. Ctrl+C stops safely.`);
@@ -48,7 +48,8 @@ async function main() {
       `${client.requests} requests, ${Math.round((Date.now() - started) / 60_000)} min`);
   };
   try {
-    const added = await collect(options, { client, store, staticData, progress: report, stopped: () => stop });
+    const added = await collect(options, { client, store, staticData, progress: report,
+      started: patch => console.log(`Collecting patch ${patch} only.`), stopped: () => stop });
     console.log(`Added ${added} matches. ${store.matches} in total.`);
   } catch (error) {
     console.error(`Stopped with ${store.matches} matches saved.`);

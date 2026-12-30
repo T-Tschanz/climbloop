@@ -65,7 +65,7 @@ The Trends view covers up to 100 saved games, by role and champion. It shows pro
 
 ## Real champion statistics
 
-`npm run stats:collect` samples ranked players and saves every slot of their recent Ranked Solo/Duo games. It defaults to 5,000 new matches from NA, Emerald and Diamond, over the last 14 days. It reads `RIOT_API_KEY` from `.env.local` and stays inside Riot's rate limit, so with timelines a run collects at most about 50 matches every two minutes. Stop it with Ctrl+C at any time and run it again to add more.
+`npm run stats:collect` samples ranked players and saves every slot of their recent Ranked Solo/Duo games. It defaults to 5,000 new matches from NA, Emerald and Diamond, over the last 14 days, on the newest patch Riot has published item data for (`--patch 17.1` picks another). It stops if that data is not out yet, because the builds would be saved blank. It reads `RIOT_API_KEY` from `.env.local` and stays inside Riot's rate limit, so with timelines a run collects at most about 50 matches every two minutes. Stop it with Ctrl+C at any time and run it again to add more.
 
 ```powershell
 npm run stats:collect -- --platform na1 --tiers EMERALD,DIAMOND --matches 5000
@@ -74,9 +74,13 @@ python -m analysis.draft.population outputs/population/na1-diamond-emerald
 
 New rows also keep each player's gold, CS and XP lead over the same-role opponent at 10 and 15 minutes (`lead10`, `lead15`). They are null when the game ended first, and absent in rows collected before they were added.
 
-The second command writes `report.json` with champion, keystone, full rune page and first-item results by role and patch, plus `cohort.json` for `analysis.draft.aggregate` and `analysis.draft.evaluate`. Output stays in the ignored `outputs/` folder. Player identities and match IDs are never saved; match keys are salted hashes.
+Riot's files number patches by an older count: the patch announced as 27.1 is `17.1` here, as 26.24 was `16.24`.
 
-`npm run stats:options` turns the same folder into `options.json` and `options-review.html`. Each champion and role with at least 50 games gets up to three keystones, ordered by popularity, each with the most-played exact rune page. Games under five minutes are left out. Item steps appear only where collected games support them. Games collected before starting items, boots and later items were recorded contribute only their first item. The file is marked `unreviewed`, and the draft engine refuses unreviewed catalogs.
+A new season can reset every visible rank, which leaves few players in Emerald and Diamond for a while. Before the reset, `npm run stats:players` saves who is listed there now, in about seven minutes. Afterwards, `npm run stats:collect -- --saved-players` samples those players instead of the current ladder. The list holds Riot's encrypted player IDs without names, stays in the ignored `outputs/` folder, is never overwritten, and is deleted when it is used after 45 days. Delete `players.json` once the collection is done.
+
+The second command writes `report.json` with champion, keystone, full rune page and first-item results by role and patch, plus `cohort.json` for `analysis.draft.aggregate` and `analysis.draft.evaluate`. Output stays in the ignored `outputs/` folder. Apart from that optional list, player identities and match IDs are never saved; match keys are salted hashes.
+
+`npm run stats:options` turns the newest patch in the same folder into `options.json` and `options-review.html`. Each champion and role with at least 50 games gets up to three keystones, ordered by popularity, each with the most-played exact rune page. Games under five minutes are left out. Item steps appear only where collected games support them. Games collected before starting items, boots and later items were recorded contribute only their first item. The file is marked `unreviewed`, and the draft engine refuses unreviewed catalogs.
 
 - Tiers describe the sampled player. Other players in the same game can have a different rank.
 - Results are observational. First items count only players who finished one, which favours players who were already doing well.

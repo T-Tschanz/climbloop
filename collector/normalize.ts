@@ -130,6 +130,17 @@ export function patchOf(match: unknown): string | null {
   return typeof version === "string" ? /^([1-9]\d*\.\d+)\./.exec(version)?.[1] ?? null : null;
 }
 
+/** Negative when the first patch is older. Riot numbers patches 16.9, 16.10, ..., 16.24, 17.1. */
+export function comparePatches(a: string, b: string): number {
+  const [x, y] = [a, b].map(patch => patch.split(".").map(Number));
+  return x[0] - y[0] || x[1] - y[1];
+}
+
+/** Builds describe the newest patch collected, even while an older one still has far more games. */
+export function newestPatch(patches: Iterable<string>): string | undefined {
+  return [...patches].sort(comparePatches).at(-1);
+}
+
 /** All ten slots, or nothing when the match is a remake, incomplete or another mode. */
 export function normalizeMatch(
   match: unknown, timeline: unknown, rules: ItemRules, salt: string,

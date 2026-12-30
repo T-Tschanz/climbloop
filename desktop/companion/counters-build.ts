@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { newestPatch } from '../../collector/normalize';
 import { buildCounters, BUILT } from './counters';
 import { countersPage } from './counters-page';
 import { loadNames } from './names';
@@ -15,9 +16,7 @@ const { values } = parseArgs({ options: {
 const text = await readFile(values.matches, 'utf8');
 const matches = text.slice(0, text.lastIndexOf('\n') + 1).split('\n').filter(Boolean)
   .map(line => JSON.parse(line).rows as Parameters<typeof buildCounters>[0][number]).filter(rows => rows.length === 10);
-const games = new Map<string, number>();
-for (const [{ patch }] of matches) games.set(patch, (games.get(patch) ?? 0) + 1);
-const patch = values.patch ?? [...games].sort((a, b) => b[1] - a[1])[0]?.[0];
+const patch = values.patch ?? newestPatch(new Set(matches.map(([row]) => row.patch)));
 if (!patch) throw new Error('No collected matches in ' + values.matches);
 const file = buildCounters(matches, patch);
 await mkdir(dirname(values.out), { recursive: true });

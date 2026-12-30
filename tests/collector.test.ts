@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { KeyRejected, PacedClient, type Clock, type Fetch } from "../collector/client";
 import { collect, type Options } from "../collector/collect";
-import { completedItems, bootUpgrades, itemPath, laneLead, normalizeMatch, pageId } from "../collector/normalize";
+import { completedItems, bootUpgrades, itemPath, laneLead, newestPatch, normalizeMatch, pageId } from "../collector/normalize";
+import { ladderPlayers, loadPlayers, savePlayers } from "../collector/players";
 import { MatchStore } from "../collector/store";
 
 const START = 1_790_000_000_000;
@@ -187,5 +188,53 @@ test("revisits ladder pages until every listed player was sampled", async () => 
     const store = new MatchStore(folder);
     const client = new PacedClient("key", fetcher, fakeClock());
     assert.equal(await collect({ ...options, timelines: false }, { client, store, staticData }), 50);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+});
+
+test("builds from the newest patch, not the one with most games", () => {
+  assert.equal(newestPatch(["16.24", "17.1", "16.9"]), "17.1");
+  assert.equal(newestPatch(["17.10", "17.2"]), "17.10");
+  assert.equal(newestPatch([]), undefined);
+});
+
+test("collects one patch, and only once Riot has published its items", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "climbloop-"));
+  try {
+    const patches: Record<string, string> = { NA1_4: "17.2.1.1", NA1_3: "17.1.1.1", NA1_2: "16.24.1.1", NA1_1: "16.24.1.1" };
+    const asked: string[] = [];
+    const fetcher: Fetch = async raw => {
+      const { pathname } = new URL(raw);
+      assert.doesNotMatch(pathname, /entries/); // The saved players replace the ladder.
+      if (pathname.endsWith("/ids")) return Response.json(Object.keys(patches));
+      const id = pathname.split("/").at(-1)!;
+      asked.push(id);
+      return Response.json(match(id, info => { info.gameVersion = patches[id]; }));
+    };
+    const run = (versions: string[]) => collect({ ...options, timelines: false, patch: "17.1", players: ["a", "b"] }, {
+      client: new PacedClient("key", fetcher, fakeClock()), store: new MatchStore(folder),
+      staticData: async path => path.endsWith("versions.json") ? versions : itemJson,
+    });
+    await assert.rejects(run(["16.24.1"]), /not published item data for patch 17\.1/);
+    assert.deepEqual(asked, []);
+    assert.equal(await run(["17.1.1", "16.24.1"]), 1);
+    // Newer games are passed over, the first older one ends that player's list.
+    assert.deepEqual(asked, ["NA1_4", "NA1_3", "NA1_2", "NA1_1"]);
+    assert.equal(new MatchStore(folder).has("NA1_2"), false);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+});
+
+test("saves ladder players once and forgets them after 45 days", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "climbloop-"));
+  try {
+    const client = { get: async (_: string, path: string) =>
+      path.includes("/I?") && /page=[12]$/.test(path) ? [{ puuid: "a" }, { puuid: path }] : [] };
+    const players = await ladderPlayers("na1", ["EMERALD", "DIAMOND"], client);
+    assert.equal(players.length, 5);
+    assert.throws(() => savePlayers(folder, [], 0), /no players/);
+    savePlayers(folder, players, 0);
+    assert.throws(() => savePlayers(folder, ["after the reset"], 1), /already exists/);
+    assert.deepEqual(loadPlayers(folder, 86_400_000), players);
+    assert.throws(() => loadPlayers(folder, 46 * 86_400_000), /deleted/);
+    assert.throws(() => loadPlayers(folder, 0), /No saved players/);
   } finally { rmSync(folder, { recursive: true, force: true }); }
 });
